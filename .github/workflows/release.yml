@@ -89,7 +89,7 @@ jobs:
             exit 1
           fi
           yes | "$sdkmanager" --licenses >/dev/null || true
-          "$sdkmanager" \
+          scripts/retry-download.sh "$sdkmanager" \
             "platforms;android-36" \
             "build-tools;36.0.0" \
             "ndk;29.0.14206865"
@@ -97,8 +97,8 @@ jobs:
 
       - name: Install gomobile
         run: |
-          go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20260821190718-4776eadac327
-          gomobile init
+          scripts/retry-download.sh go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20260821190718-4776eadac327
+          scripts/retry-download.sh gomobile init
 
       - name: Validate release tag
         if: github.event_name == 'push'

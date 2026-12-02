@@ -13,9 +13,9 @@ gomobile_version="v0.0.0-20260821190718-4776eadac327"
 export GOPATH="${GOPATH:-$HOME/go}"
 export PATH="${GOROOT:+$GOROOT/bin:}$GOPATH/bin:$PATH"
 
-go install "golang.org/x/mobile/cmd/gomobile@$gomobile_version"
-go install "golang.org/x/mobile/cmd/gobind@$gomobile_version"
-gomobile init
+"$script_dir/retry-download.sh" go install "golang.org/x/mobile/cmd/gomobile@$gomobile_version"
+"$script_dir/retry-download.sh" go install "golang.org/x/mobile/cmd/gobind@$gomobile_version"
+"$script_dir/retry-download.sh" gomobile init
 
 android_abi="${MEGAPROXY_ANDROID_ABI:-}"
 case "$android_abi" in
@@ -32,7 +32,7 @@ esac
 
 mkdir -p "$project_dir/app/libs"
 cd "$project_dir/native"
-gomobile bind \
+"$script_dir/retry-download.sh" gomobile bind \
   -target="$gomobile_target" \
   -androidapi 26 \
   -trimpath \

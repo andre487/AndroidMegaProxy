@@ -53,7 +53,8 @@ whether to scroll; a runtime state update alone does not prove the matching cont
   and real GOST/OpenSSH Docker integration. Android includes JVM, lint, debug and unsigned release.
 - API 26/35 run independently on Ubuntu 24.04 with KVM, cold boots and no snapshot cache. No software
   fallback or retry of runner/test failures. SDK installation and emulator startup may retry once
-  before tests start. A failed download before the runner is infrastructure failure, not a test verdict;
+  before tests start. Go tool installation and gomobile builds retry recognized dependency transport
+  errors after 2, 4 and 8 seconds. SDK package downloads use a single 2-second delay. A failed download before the runner is infrastructure failure, not a test verdict;
   inspect it before a manual retry. Do not disable checksum/certificate verification to unblock CI.
 - JUnit reports publish per suite immediately. A missing report or skipped suite is not a pass.
   Check publication retries only a 404 on the same Check update, twice after 1 and 3 seconds;

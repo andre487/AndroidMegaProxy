@@ -136,7 +136,7 @@ echo "Running native tests"
 echo "Building shared native AAR for all APKs"
 (
     cd "$project_dir/native"
-    gomobile bind \
+    "$project_dir/scripts/retry-download.sh" gomobile bind \
         -target=android \
         -androidapi 26 \
         -trimpath \
