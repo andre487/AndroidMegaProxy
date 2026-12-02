@@ -488,6 +488,14 @@ def prepare_emulator(shell, api):
                 raise RuntimeError("Disposable emulator Wi-Fi did not disconnect")
             time.sleep(0.1)
         shell("svc", "wifi", "enable")
+        deadline = time.monotonic() + 30
+        while "Wi-Fi is enabled" not in shell("dumpsys", "wifi"):
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Disposable emulator Wi-Fi did not enable")
+            time.sleep(0.1)
+        # Cold boot can mark AndroidWifi permanently disabled after a failed
+        # internet probe. Explicit selection reconnects the private fixture network.
+        shell("cmd", "wifi", "connect-network", "AndroidWifi", "open")
     # These scenarios test proxy failover, not Android network handover.
     if api >= 35:
         # Cold boot can finish before the phone Binder service registers.

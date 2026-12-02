@@ -55,10 +55,7 @@ jobs:
           DEVICE_API: ${{ inputs.api }}
         run: |
           packages=('emulator' 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0' 'ndk;29.0.14206865' "system-images;android-$DEVICE_API;google_apis;$MEGAPROXY_ANDROID_ABI")
-          if ! sdkmanager "${packages[@]}"; then
-            echo 'SDK installation failed; retrying once.' >&2
-            sdkmanager "${packages[@]}"
-          fi
+          scripts/retry-download.sh sdkmanager "${packages[@]}"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
           "$ANDROID_HOME/emulator/emulator" -accel-check
       - name: Build debug and instrumentation APKs
