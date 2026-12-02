@@ -116,9 +116,9 @@ internal fun parseNightlyArtifact(json: String, version: String, variant: String
 
 internal fun unpackNightly(archive: File, apk: File, variant: String, checkActive: () -> Unit) {
     java.util.zip.ZipFile(archive).use { zip ->
-        require(zip.size() == 1)
+        requireUi(zip.size() == 1) { UiException(R.string.update_file_error) }
         val entry = zip.entries().nextElement()
-        require(entry.name == "mega-proxy-$variant.apk")
+        requireUi(entry.name == "mega-proxy-$variant.apk") { UiException(R.string.update_file_error) }
         zip.getInputStream(entry).use { input ->
             copyUpdate(input, apk, entry.size, checkActive = checkActive)
         }
@@ -126,7 +126,7 @@ internal fun unpackNightly(archive: File, apk: File, variant: String, checkActiv
 }
 
 private fun copyUpdate(input: InputStream, file: File, size: Long, digest: MessageDigest? = null, checkActive: () -> Unit) {
-    require(size in 1..MAX_UPDATE_APK_BYTES)
+    requireUi(size in 1..MAX_UPDATE_APK_BYTES) { UiException(R.string.update_file_error) }
     file.outputStream().use { output ->
         val buffer = ByteArray(64 * 1024)
         var total = 0L
@@ -135,11 +135,11 @@ private fun copyUpdate(input: InputStream, file: File, size: Long, digest: Messa
             val count = input.read(buffer)
             if (count < 0) break
             total += count
-            require(total <= size)
+            requireUi(total <= size) { UiException(R.string.update_file_error) }
             digest?.update(buffer, 0, count)
             output.write(buffer, 0, count)
         }
-        require(total == size)
+        requireUi(total == size) { UiException(R.string.update_file_error) }
     }
 }
 
@@ -159,9 +159,9 @@ internal fun validateUpdateIdentity(
     packageName: String, version: String?, code: Long, signers: Set<String>,
     installedPackage: String, installedCode: Long, installedSigners: Set<String>, expectedVersion: String,
 ) {
-    require(packageName == installedPackage && version == expectedVersion && code > installedCode)
-    require(code % 1000 == installedCode % 1000)
-    require(signers.isNotEmpty() && signers == installedSigners)
+    requireUi(packageName == installedPackage && version == expectedVersion && code > installedCode && code % 1000 == installedCode % 1000) { UiException(R.string.update_incompatible) }
+    requireUi(signers.isNotEmpty()) { UiException(R.string.update_file_error) }
+    requireUi(signers == installedSigners) { UiException(R.string.update_signature_error) }
 }
 
 internal class AppUpdates(private val context: Context) {
@@ -246,11 +246,13 @@ internal class AppUpdates(private val context: Context) {
                     copyUpdate(input, partial, update.size, digest) { coroutineContext.ensureActive() }
                 }
             }
-            require(digest.digest().hex() == update.sha256)
+            requireUi(digest.digest().hex() == update.sha256) { UiException(R.string.update_file_error) }
             if (nightly) {
                 val extracted = File.createTempFile("nightly-", ".part", directory)
                 try {
-                    unpackNightly(partial, extracted, BuildConfig.APK_VARIANT) { coroutineContext.ensureActive() }
+                    try {
+                        unpackNightly(partial, extracted, BuildConfig.APK_VARIANT) { coroutineContext.ensureActive() }
+                    } catch (_: java.util.zip.ZipException) { throw UiException(R.string.update_file_error) }
                     verifyApk(extracted, update.version)
                     check(extracted.renameTo(apk))
                 } finally { extracted.delete() }
@@ -271,7 +273,7 @@ internal class AppUpdates(private val context: Context) {
     @Suppress("DEPRECATION")
     private fun verifyApk(file: File, version: String) {
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
-        val archive = requireNotNull(manager.getPackageArchiveInfo(file.absolutePath, flags))
+        val archive = manager.getPackageArchiveInfo(file.absolutePath, flags) ?: throw UiException(R.string.update_file_error)
         val installed = manager.getPackageInfo(context.packageName, flags)
         validateUpdateIdentity(archive.packageName, archive.versionName, PackageInfoCompat.getLongVersionCode(archive),
             signers(archive), context.packageName, PackageInfoCompat.getLongVersionCode(installed), signers(installed), version)

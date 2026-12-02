@@ -88,7 +88,7 @@ Both GitHub channels preserve the installed APK variant:
 it is not inferred from the phone's CPU. If that release lacks the matching APK, the check fails
 instead of silently choosing another variant. Existing version codes are unchanged.
 
-1. Choose **Download from GitHub** and review the selected channel and its verification steps. Canceling downloads nothing and leaves the installed app unchanged.
+1. Choose **Download** and review the selected channel and its verification steps. Canceling downloads nothing and leaves the installed app unchanged.
 2. After confirmation, MegaProxy downloads the selected release asset over HTTPS into private
    cache. It checks size and SHA-256 against GitHub's asset metadata, package ID, release version,
    a higher version code with the same variant offset, and signing certificates matching the

@@ -30,7 +30,7 @@ class UpdatesUiTest : MainUiTestBase() {
             AppUpdate(it, "0.1.2")
         }, downloadUpdate = {
             downloads++
-            throw IllegalStateException("simulated failure")
+            throw UiException(R.string.update_signature_error)
         })
         content { UpdatesScreen(activity, {}, model) }
         node(R.string.update_check).assertIsNotEnabled()
@@ -49,7 +49,8 @@ class UpdatesUiTest : MainUiTestBase() {
         compose.runOnIdle { assertEquals(0, downloads) }
         node(R.string.update_download).performScrollTo().performClick()
         compose.onNode(hasText(activity.uiText(R.string.update_download)) and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
-        node(R.string.update_failed).assertExists()
+        node(R.string.update_signature_error).assertExists()
+        node(R.string.update_failed).assertDoesNotExist()
         compose.runOnIdle { assertEquals(1, downloads); assertNull(model.apk) }
         assertEquals(UpdateSource.GITHUB, AppUpdates(activity).source())
     }
@@ -87,6 +88,7 @@ class UpdatesUiTest : MainUiTestBase() {
                 shadow.receiveResult(request, android.app.Activity.RESULT_CANCELED, null)
                 assertFalse(UpdatePreferences(activity).autoInstall(channel))
             }
+            compose.runOnIdle { assertEquals(text(R.string.update_auto_denied), org.robolectric.shadows.ShadowToast.getTextOfLatestToast()) }
         }
     }
 
@@ -103,7 +105,9 @@ class UpdatesUiTest : MainUiTestBase() {
         content { UpdatesScreen(activity, {}, model) }
         node(R.string.update_check).performScrollTo().performClick()
         node(R.string.update_download).performScrollTo().performClick()
+        compose.onNodeWithText(activity.uiText(R.string.update_download_title_nightly, "99.0.0")).assertExists()
         node(R.string.update_auto_install_future).assertIsOff().performClick()
+        node(R.string.update_auto_install_daily).assertExists()
         node(R.string.cancel).performClick()
         compose.runOnIdle {
             assertNull(shadow.nextStartedActivity)
@@ -122,6 +126,7 @@ class UpdatesUiTest : MainUiTestBase() {
             shadow.receiveResult(request, android.app.Activity.RESULT_OK, null)
         }
         compose.runOnIdle {
+            assertEquals(activity.uiText(R.string.update_auto_granted, "Nightly"), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
             assertTrue(prefs.automatic)
             assertTrue(prefs.autoInstall(UpdateSource.GITHUB_NIGHTLY))
             assertFalse(prefs.autoInstall(UpdateSource.GITHUB))
@@ -136,7 +141,33 @@ class UpdatesUiTest : MainUiTestBase() {
         node(R.string.update_check).performScrollTo().performClick()
         node(R.string.update_download).performScrollTo().performClick()
         node(R.string.update_github_consent).assertIsDisplayed()
-        node(R.string.update_auto_install_future).assertDoesNotExist()
+        node(R.string.update_auto_install_future_stable).assertDoesNotExist()
+        node(R.string.cancel).performClick()
+        node(R.string.update_auto_confirm_always).assertExists()
+    }
+
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun explainsWhenAutomaticInstallationIsBlockedOrPaused() {
+        val source = UpdateSource.GITHUB
+        val candidate = AppUpdate(source, "99.0.0")
+        val prefs = UpdatePreferences(activity)
+        org.robolectric.Shadows.shadowOf(activity.packageManager).setCanRequestPackageInstalls(true)
+        org.robolectric.Shadows.shadowOf(activity.getSystemService(android.app.NotificationManager::class.java))
+            .setNotificationsEnabled(false)
+        val model = UpdatesViewModel(activity.application)
+        model.select(source)
+        model.setAutoInstall(source, true)
+        prefs.detected(source, candidate)
+        content { UpdatesScreen(activity, {}, model) }
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            node(R.string.update_auto_blocked).assertDoesNotExist()
+            compose.runOnIdle { prefs.awaitingConfirmation(candidate, 42); model.refresh() }
+        }
+        node(R.string.update_auto_blocked).assertExists()
+        compose.runOnIdle { model.automatic(false) }
+        node(R.string.update_auto_paused).assertExists()
+        compose.runOnIdle { model.setAutoInstall(source, false) }
+        node(R.string.update_auto_requires_checks).assertExists()
     }
 
     @Test fun nightlyDownloadRequiresItsOwnConsent() {
@@ -238,10 +269,11 @@ class UpdatesUiTest : MainUiTestBase() {
     @Test fun backgroundDiagnosticIsVisibleAndManualCheckDoesNotOverwriteIt() {
         AppUpdates(activity).select(UpdateSource.GITHUB)
         val prefs = UpdatePreferences(activity)
-        prefs.backgroundStarted(UpdateSource.GITHUB, 1000)
+        prefs.backgroundStarted(UpdateSource.GITHUB_NIGHTLY, 1000)
         prefs.backgroundFinished("network_error")
         val model = UpdatesViewModel(activity.application, checkUpdate = { null })
         content { UpdatesScreen(activity, {}, model) }
+        compose.onNodeWithText("GitHub / Nightly", substring = true).assertExists()
         node(R.string.update_background_retry).performScrollTo().assertIsDisplayed()
         node(R.string.update_check).performScrollTo().performClick()
         node(R.string.update_current).assertExists()

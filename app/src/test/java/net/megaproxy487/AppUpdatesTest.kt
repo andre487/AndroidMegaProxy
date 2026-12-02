@@ -147,12 +147,12 @@ class AppUpdatesTest {
             pkg, version, code, signatures, "net.megaproxy487", 14004, setOf("release"), "0.1.2")
         verify()
         assertThrows(IllegalArgumentException::class.java) { verify(code = 15000) }
-        assertThrows(IllegalArgumentException::class.java) { verify(pkg = "other") }
+        assertEquals(R.string.update_incompatible, assertThrows(UiException::class.java) { verify(pkg = "other") }.textId)
         assertThrows(IllegalArgumentException::class.java) { verify(version = "0.1.1") }
         assertThrows(IllegalArgumentException::class.java) { verify(code = 14000) }
         assertThrows(IllegalArgumentException::class.java) { verify(code = 14004) }
-        assertThrows(IllegalArgumentException::class.java) { verify(signatures = setOf("debug")) }
-        assertThrows(IllegalArgumentException::class.java) { verify(signatures = emptySet()) }
+        assertEquals(R.string.update_signature_error, assertThrows(UiException::class.java) { verify(signatures = setOf("debug")) }.textId)
+        assertEquals(R.string.update_file_error, assertThrows(UiException::class.java) { verify(signatures = emptySet()) }.textId)
         assertThrows(IllegalArgumentException::class.java) { verify(signatures = setOf("release", "other")) }
     }
 

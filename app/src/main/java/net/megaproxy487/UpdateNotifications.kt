@@ -264,7 +264,12 @@ internal suspend fun runBackgroundUpdateCheck(
         if (error is UiException && error.textId == R.string.update_nightly_unavailable) {
             prefs.nightlyUnavailable()
             prefs.backgroundFinished("nightly_unavailable")
-        } else prefs.backgroundFinished(if (retry) "network_error" else "error")
+        } else prefs.backgroundFinished(when ((error as? UiException)?.textId) {
+            R.string.update_signature_error -> "signature_error"
+            R.string.update_file_error -> "file_error"
+            R.string.update_incompatible -> "incompatible"
+            else -> if (retry) "network_error" else "error"
+        })
     }
     return retry && prefs.automatic && AppUpdates(context).source() == source
 }

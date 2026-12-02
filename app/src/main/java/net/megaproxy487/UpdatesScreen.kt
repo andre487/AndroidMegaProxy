@@ -52,6 +52,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import net.megaproxy487.uiStringResource as stringResource
 
+private val UpdateSource.channelLabel get() = if (this == UpdateSource.GITHUB) R.string.update_stable_channel else label
+
 internal class UpdatesViewModel @JvmOverloads constructor(
     application: Application,
     private val updates: AppUpdates = AppUpdates(application),
@@ -77,6 +79,14 @@ internal class UpdatesViewModel @JvmOverloads constructor(
         prefs.setAutoInstall(channel, enabled)
         autoInstall = prefs.autoInstall(channel)
         if (autoInstall && !automatic) automatic(true)
+    }
+
+    var needsConfirmation by mutableStateOf(false)
+        private set
+
+    private fun refreshConfirmation() {
+        val prefs = UpdatePreferences(getApplication())
+        needsConfirmation = prefs.pending()?.let(prefs::needsInstallConfirmation) == true
     }
 
     var busy by mutableStateOf(false)
@@ -117,6 +127,7 @@ internal class UpdatesViewModel @JvmOverloads constructor(
         runOperation {
             update = checkUpdate(selected)
             UpdatePreferences(getApplication()).detected(selected, update)
+            refreshConfirmation()
             if (update == null) message = R.string.update_current
         }
     }
@@ -130,6 +141,7 @@ internal class UpdatesViewModel @JvmOverloads constructor(
     fun automatic(value: Boolean) {
         UpdatePreferences(getApplication()).automatic = value
         automatic = value
+        refreshConfirmation()
         UpdateNotifications.schedule(getApplication())
     }
 
@@ -141,6 +153,7 @@ internal class UpdatesViewModel @JvmOverloads constructor(
         if (channel != null && autoInstall && !getApplication<Application>().packageManager.canRequestPackageInstalls()) {
             setAutoInstall(channel, false)
         }
+        refreshConfirmation()
         backgroundTime = prefs.lastBackgroundTime
         backgroundResult = prefs.lastBackgroundResult
         backgroundSource = prefs.lastBackgroundSource
@@ -186,13 +199,22 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
     }
     var consent by rememberSaveable { mutableStateOf(false) }
     var permissionChannel by rememberSaveable { mutableStateOf<UpdateSource?>(null) }
+    fun finishEnable(channel: UpdateSource, granted: Boolean) {
+        if (channel != model.source) return
+        model.setAutoInstall(channel, granted)
+        val text = if (granted) activity.uiText(R.string.update_auto_granted, activity.uiText(channel.channelLabel))
+            else activity.uiText(R.string.update_auto_denied)
+        android.widget.Toast.makeText(activity, text, android.widget.Toast.LENGTH_LONG).show()
+    }
     val installPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        permissionChannel?.let { model.setAutoInstall(it, activity.packageManager.canRequestPackageInstalls()) }
+        permissionChannel?.let { finishEnable(it, activity.packageManager.canRequestPackageInstalls()) }
         permissionChannel = null
     }
     fun changeAutoInstall(channel: UpdateSource, enabled: Boolean) {
-        if (!enabled || activity.packageManager.canRequestPackageInstalls()) {
-            model.setAutoInstall(channel, enabled)
+        if (!enabled) {
+            model.setAutoInstall(channel, false)
+        } else if (activity.packageManager.canRequestPackageInstalls()) {
+            finishEnable(channel, true)
         } else {
             permissionChannel = channel
             try {
@@ -210,15 +232,22 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
         if (model.backgroundTime == 0L) Text(stringResource(R.string.update_background_never))
         else {
             val time = formatConnectionStartedAt(model.backgroundTime, systemFormattingLocale())
-            Text(stringResource(R.string.update_background_time, time))
-            val label = UpdateSource.fromStored(model.backgroundSource)?.label ?: R.string.update_github
-            Text(stringResource(R.string.update_selected_source, stringResource(label)))
+            val checked = UpdateSource.fromStored(model.backgroundSource)
+            val origin = when (checked) {
+                UpdateSource.GITHUB, UpdateSource.GITHUB_NIGHTLY -> stringResource(R.string.update_history_github_channel, stringResource(checked.channelLabel))
+                UpdateSource.FDROID -> stringResource(checked.label)
+                null -> stringResource(R.string.update_unknown_source)
+            }
+            Text(stringResource(R.string.update_background_time, time, origin))
             val result = when (model.backgroundResult) {
                 "running" -> R.string.update_background_running
                 "current" -> R.string.update_current
                 "available" -> R.string.update_background_available
                 "network_error" -> R.string.update_background_retry
                 "interrupted" -> R.string.update_background_interrupted
+                "signature_error" -> R.string.update_signature_error
+                "file_error" -> R.string.update_file_error
+                "incompatible" -> R.string.update_incompatible
                 "nightly_unavailable" -> R.string.update_nightly_unavailable
                 else -> R.string.update_background_error
             }
@@ -261,7 +290,17 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
             val channel = requireNotNull(model.source)
             val autoLabel = stringResource(R.string.update_auto_install)
             Text(autoLabel)
-            Text(stringResource(if (nightly) R.string.update_auto_install_nightly else R.string.update_auto_install_stable))
+            val explanation = when {
+                !model.automatic -> if (model.autoInstall) R.string.update_auto_paused else R.string.update_auto_requires_checks
+                model.autoInstall && !notificationsEnabled && (Build.VERSION.SDK_INT < 31 || model.needsConfirmation) -> R.string.update_auto_blocked
+                else -> null
+            }
+            if (explanation != null) Text(stringResource(explanation))
+            if (model.automatic) {
+                Text(stringResource(if (nightly) R.string.update_auto_install_nightly else R.string.update_auto_install_stable))
+                if (explanation == null) Text(stringResource(if (Build.VERSION.SDK_INT < 31)
+                    R.string.update_auto_confirm_always else R.string.update_auto_confirm_maybe))
+            }
             Switch(checked = model.autoInstall, enabled = model.automatic && !model.busy,
                 modifier = Modifier.semantics { contentDescription = autoLabel },
                 onCheckedChange = { enabled ->
@@ -322,17 +361,19 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
         val offerAutoInstall = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !(model.automatic && model.autoInstall)
         AlertDialog(
             onDismissRequest = { consent = false },
-            title = { DialogTitle(stringResource(R.string.update_download)) },
+            title = { DialogTitle(stringResource(if (candidate.source == UpdateSource.GITHUB_NIGHTLY) R.string.update_download_title_nightly else R.string.update_download_title_stable, candidate.version)) },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(if (model.source == UpdateSource.GITHUB_NIGHTLY) R.string.update_nightly_consent else R.string.update_github_consent))
                 if (offerAutoInstall) {
                     Row(Modifier.fillMaxWidth().toggleable(enableForFuture, role = Role.Checkbox) { enableForFuture = it },
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(enableForFuture, null)
-                        Text(stringResource(R.string.update_auto_install_future))
+                        Text(stringResource(if (candidate.source == UpdateSource.GITHUB_NIGHTLY) R.string.update_auto_install_future else R.string.update_auto_install_future_stable))
                     }
-                    if (enableForFuture) Text(stringResource(if (candidate.source == UpdateSource.GITHUB_NIGHTLY)
-                        R.string.update_auto_install_nightly else R.string.update_auto_install_stable))
+                    if (enableForFuture) {
+                        if (!model.automatic) Text(stringResource(R.string.update_auto_install_daily))
+                        Text(stringResource(R.string.update_future_when_disconnected))
+                    }
                 }
             } },
             confirmButton = { TextButton(onClick = {
