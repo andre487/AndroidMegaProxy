@@ -632,4 +632,5 @@
     <string name="update_auto_install_stable">Daily checks may download verified APKs from GitHub and install them while the VPN is disconnected. Android may ask for confirmation.</string>
     <string name="update_auto_install_nightly">Daily checks may download verified APKs via nightly.link and install them while the VPN is disconnected. nightly.link receives your IP address and the artifact ID. Android may ask for confirmation.</string>
     <string name="update_confirm_install">Tap to confirm installation in Android.</string>
+    <string name="update_auto_install_future">Enable daily checks and automatically install future updates for this channel</string>
 </resources>

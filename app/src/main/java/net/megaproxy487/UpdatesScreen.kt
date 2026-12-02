@@ -5,9 +5,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import android.os.Build
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -70,6 +76,7 @@ internal class UpdatesViewModel @JvmOverloads constructor(
         val prefs = UpdatePreferences(getApplication())
         prefs.setAutoInstall(channel, enabled)
         autoInstall = prefs.autoInstall(channel)
+        if (autoInstall && !automatic) automatic(true)
     }
 
     var busy by mutableStateOf(false)
@@ -183,6 +190,20 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
         permissionChannel?.let { model.setAutoInstall(it, activity.packageManager.canRequestPackageInstalls()) }
         permissionChannel = null
     }
+    fun changeAutoInstall(channel: UpdateSource, enabled: Boolean) {
+        if (!enabled || activity.packageManager.canRequestPackageInstalls()) {
+            model.setAutoInstall(channel, enabled)
+        } else {
+            permissionChannel = channel
+            try {
+                installPermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${activity.packageName}")))
+            } catch (_: Exception) {
+                permissionChannel = null
+                model.reportOpenError()
+            }
+        }
+    }
     SettingsScaffold(onBack, stringResource(R.string.updates)) {
         Text(stringResource(R.string.update_installed, BuildConfig.VERSION_NAME))
         Text(stringResource(R.string.update_manual_description))
@@ -244,18 +265,7 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
             Switch(checked = model.autoInstall, enabled = model.automatic && !model.busy,
                 modifier = Modifier.semantics { contentDescription = autoLabel },
                 onCheckedChange = { enabled ->
-                    if (!enabled || activity.packageManager.canRequestPackageInstalls()) {
-                        model.setAutoInstall(channel, enabled)
-                    } else {
-                        permissionChannel = channel
-                        try {
-                            installPermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.parse("package:${activity.packageName}")))
-                        } catch (_: Exception) {
-                            permissionChannel = null
-                            model.reportOpenError()
-                        }
-                    }
+                    changeAutoInstall(channel, enabled)
                 })
         }
         Button(onClick = model::check, enabled = model.source != null && !model.busy) {
@@ -306,14 +316,30 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
             }
         }
     }
-    if (consent) {
+    val candidate = model.update
+    if (consent && candidate != null && candidate.source != UpdateSource.FDROID) {
+        var enableForFuture by rememberSaveable(candidate.source, candidate.version) { mutableStateOf(false) }
+        val offerAutoInstall = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !(model.automatic && model.autoInstall)
         AlertDialog(
             onDismissRequest = { consent = false },
             title = { DialogTitle(stringResource(R.string.update_download)) },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(if (model.source == UpdateSource.GITHUB_NIGHTLY) R.string.update_nightly_consent else R.string.update_github_consent))
+                if (offerAutoInstall) {
+                    Row(Modifier.fillMaxWidth().toggleable(enableForFuture, role = Role.Checkbox) { enableForFuture = it },
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(enableForFuture, null)
+                        Text(stringResource(R.string.update_auto_install_future))
+                    }
+                    if (enableForFuture) Text(stringResource(if (candidate.source == UpdateSource.GITHUB_NIGHTLY)
+                        R.string.update_auto_install_nightly else R.string.update_auto_install_stable))
+                }
             } },
-            confirmButton = { TextButton(onClick = { consent = false; model.download() }) {
+            confirmButton = { TextButton(onClick = {
+                consent = false
+                model.download()
+                if (offerAutoInstall && enableForFuture) changeAutoInstall(candidate.source, true)
+            }) {
                 Text(stringResource(R.string.update_download))
             } },
             dismissButton = { TextButton(onClick = { consent = false }) { Text(stringResource(R.string.cancel)) } },

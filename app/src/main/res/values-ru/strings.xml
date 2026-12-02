@@ -631,4 +631,5 @@
     <string name="update_auto_install_stable">При ежедневной проверке приложение может скачать проверенный APK с GitHub и установить его, когда VPN отключён. Android может запросить подтверждение.</string>
     <string name="update_auto_install_nightly">При ежедневной проверке приложение может скачать проверенный APK через nightly.link и установить его, когда VPN отключён. Сервис получит ваш IP-адрес и идентификатор сборки. Android может запросить подтверждение.</string>
     <string name="update_confirm_install">Нажмите, чтобы подтвердить установку в Android.</string>
+    <string name="update_auto_install_future">Включить ежедневную проверку и автоматически устанавливать следующие обновления этого канала</string>
 </resources>

@@ -90,6 +90,55 @@ class UpdatesUiTest : MainUiTestBase() {
         }
     }
 
+    @Test fun manualDownloadCanEnableFutureUpdatesOnlyAfterConfirmation() {
+        val permissions = org.robolectric.Shadows.shadowOf(activity.packageManager)
+        permissions.setCanRequestPackageInstalls(false)
+        val shadow = org.robolectric.Shadows.shadowOf(activity)
+        val prefs = UpdatePreferences(activity)
+        var downloads = 0
+        val model = UpdatesViewModel(activity.application, checkUpdate = { AppUpdate(it, "99.0.0") },
+            downloadUpdate = { downloads++; java.io.File(activity.cacheDir, "test.apk") })
+        model.select(UpdateSource.GITHUB_NIGHTLY)
+        model.automatic(false)
+        content { UpdatesScreen(activity, {}, model) }
+        node(R.string.update_check).performScrollTo().performClick()
+        node(R.string.update_download).performScrollTo().performClick()
+        node(R.string.update_auto_install_future).assertIsOff().performClick()
+        node(R.string.cancel).performClick()
+        compose.runOnIdle {
+            assertNull(shadow.nextStartedActivity)
+            assertEquals(0, downloads)
+            assertFalse(prefs.automatic)
+        }
+        node(R.string.update_download).performScrollTo().performClick()
+        node(R.string.update_auto_install_future).assertIsOff().performClick()
+        compose.onNode(hasText(text(R.string.update_download)) and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        compose.runOnIdle {
+            val request = shadow.nextStartedActivityForResult.intent
+            assertEquals(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, request.action)
+            assertEquals(1, downloads)
+            assertFalse(prefs.autoInstall(UpdateSource.GITHUB_NIGHTLY))
+            permissions.setCanRequestPackageInstalls(true)
+            shadow.receiveResult(request, android.app.Activity.RESULT_OK, null)
+        }
+        compose.runOnIdle {
+            assertTrue(prefs.automatic)
+            assertTrue(prefs.autoInstall(UpdateSource.GITHUB_NIGHTLY))
+            assertFalse(prefs.autoInstall(UpdateSource.GITHUB))
+        }
+    }
+
+    @org.robolectric.annotation.Config(sdk = [26])
+    @Test fun olderAndroidOffersOnlyManualDownloadInDialog() {
+        val model = UpdatesViewModel(activity.application, checkUpdate = { AppUpdate(it, "99.0.0") })
+        model.select(UpdateSource.GITHUB)
+        content { UpdatesScreen(activity, {}, model) }
+        node(R.string.update_check).performScrollTo().performClick()
+        node(R.string.update_download).performScrollTo().performClick()
+        node(R.string.update_github_consent).assertIsDisplayed()
+        node(R.string.update_auto_install_future).assertDoesNotExist()
+    }
+
     @Test fun nightlyDownloadRequiresItsOwnConsent() {
         var downloads = 0
         val model = UpdatesViewModel(activity.application, checkUpdate = { AppUpdate(it, "99.0.0-n42") },
