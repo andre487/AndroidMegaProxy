@@ -157,7 +157,8 @@ class MainActivity : LocalizedActivity() {
                 val store = ConfigStore(this@MainActivity)
                 if (status.enabled && !ProxyVpnService.isRunning && !store.isFailoverActive()) store.alwaysOnProfileId() else store.connectionProfileId()
             }
-            VpnRuntimeState.updateSystem(status.enabled, status.lockdown, profileId)
+            // The running service publishes the mode for its established tunnel.
+            if (!ProxyVpnService.isRunning) VpnRuntimeState.updateSystem(status.enabled, status.lockdown, profileId)
         }
     }
 
