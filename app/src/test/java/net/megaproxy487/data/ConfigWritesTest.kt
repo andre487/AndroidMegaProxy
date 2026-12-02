@@ -57,6 +57,28 @@ class ConfigWritesTest {
         assertEquals(ConfigWriteStatus(), queue.status.value)
     }
 
+    @Test fun eachGlobalEditorCanRetryAfterAnotherEditorSucceeds() {
+        val dispatcher = ManualDispatcher()
+        val queue = ConfigWriteQueue(dispatcher)
+        val saved = mutableListOf<GlobalSettingsEditor>()
+        var diskAvailable = false
+        for (editor in GlobalSettingsEditor.entries) {
+            queue.submit(editor) {
+                check(diskAvailable)
+                saved += editor
+            }
+        }
+        dispatcher.drain()
+        diskAvailable = true
+        queue.submit(GlobalSettingsEditor.SPLIT_TUNNEL) { saved += GlobalSettingsEditor.SPLIT_TUNNEL }
+        dispatcher.drain()
+        assertTrue(queue.status.value.failed)
+        queue.retry()
+        dispatcher.drain()
+        assertEquals(GlobalSettingsEditor.entries.sortedBy { it.name }, saved.sortedBy { it.name })
+        assertEquals(ConfigWriteStatus(), queue.status.value)
+    }
+
     @Test fun queuedWritesSurviveCallerCancellationAndKeepOrder() {
         val dispatcher = ManualDispatcher()
         val queue = ConfigWriteQueue(dispatcher)
