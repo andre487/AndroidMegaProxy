@@ -213,7 +213,7 @@ jobs:
         run: |
           version=$(sed -nE 's/^[[:space:]]*versionName = "([0-9.]+)"$/\1/p' app/build.gradle.kts)
           [[ -n "$version" ]]
-          blob=$(jq -n --arg version "$version-nightly.$HEIGHT" --arg sha "$GITHUB_SHA" \
+          blob=$(jq -n --arg version "$version-n$HEIGHT" --arg sha "$GITHUB_SHA" \
             --arg published "$(date -u +%F)" --arg run "$GITHUB_RUN_ID" \
             '{version:$version, sha:$sha, published:$published, run:$run}' | git hash-object -w --stdin)
           notes=$(git hash-object -w "$RUNNER_TEMP/CHANGELOG.md")

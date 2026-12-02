@@ -164,7 +164,7 @@ nightly_args=()
 if [[ -n "${MEGAPROXY_NIGHTLY_HEIGHT:-}" ]]; then
     [[ "$MEGAPROXY_NIGHTLY_HEIGHT" =~ ^[1-9][0-9]*$ ]]
     nightly_args+=("-PmegaproxyNightlyHeight=$MEGAPROXY_NIGHTLY_HEIGHT")
-    version_name="$version_name-nightly.$MEGAPROXY_NIGHTLY_HEIGHT"
+    version_name="$version_name-n$MEGAPROXY_NIGHTLY_HEIGHT"
     version_code_base=$((MEGAPROXY_NIGHTLY_HEIGHT * 2 + 1))
 fi
 for target in "${targets[@]}"; do

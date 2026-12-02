@@ -65,7 +65,7 @@ class UpdateNotificationsTest {
     @Test fun expiredNightlyClearsPendingUpdateAndNotification() = kotlinx.coroutines.runBlocking {
         val source = UpdateSource.GITHUB_NIGHTLY
         AppUpdates(app).select(source)
-        val update = AppUpdate(source, "99.0.0-nightly.42")
+        val update = AppUpdate(source, "99.0.0-n42")
         val prefs = UpdatePreferences(app)
         prefs.detected(source, update)
         UpdateNotifications.show(app, update)

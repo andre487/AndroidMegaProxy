@@ -80,7 +80,7 @@ class UpdatesUiTest : MainUiTestBase() {
 
     @Test fun nightlyDownloadRequiresItsOwnConsent() {
         var downloads = 0
-        val model = UpdatesViewModel(activity.application, checkUpdate = { AppUpdate(it, "99.0.0-nightly.42") },
+        val model = UpdatesViewModel(activity.application, checkUpdate = { AppUpdate(it, "99.0.0-n42") },
             downloadUpdate = { downloads++; throw UiException(R.string.update_nightly_unavailable) })
         model.select(UpdateSource.GITHUB_NIGHTLY)
         content { UpdatesScreen(activity, {}, model) }
@@ -123,7 +123,7 @@ class UpdatesUiTest : MainUiTestBase() {
     }
     @Test fun nightlyDialogOpensDetectedBuildChangelogAndKeepsUpdatePending() {
         val sha = "a".repeat(40)
-        val candidate = AppUpdate(UpdateSource.GITHUB_NIGHTLY, "99.0.0-nightly.42", nightlyIndexSha = sha)
+        val candidate = AppUpdate(UpdateSource.GITHUB_NIGHTLY, "99.0.0-n42", nightlyIndexSha = sha)
         AppUpdates(activity).select(candidate.source)
         UpdatePreferences(activity).detected(candidate.source, candidate)
         content { UpdateAvailableDialog(activity, 0) { error("Changelog must not start an update") } }

@@ -72,7 +72,7 @@ android {
         providers.gradleProperty("megaproxyNightlyHeight").orNull?.toInt()?.let { height ->
             require(height in 1..1049999 && height * 2 + 1 > versionCodeBase)
             versionCode = (height * 2 + 1) * 1000 + versionVariantCode
-            versionName += "-nightly.$height"
+            versionName += "-n$height"
         }
         buildConfigField("String", "APK_VARIANT", "\"$versionVariant\"")
         buildConfigField("String", "GIT_COMMIT_HASH", "\"$gitCommitHash\"")

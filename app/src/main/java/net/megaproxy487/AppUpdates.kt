@@ -63,7 +63,7 @@ private const val RELEASE_DOWNLOAD_PREFIX = "$REPOSITORY_URL/releases/download/"
 internal const val MAX_UPDATE_APK_BYTES = 200L * 1024 * 1024
 
 private fun versionParts(version: String): List<Long> {
-    val parts = version.split("-nightly.", "-main.", limit = 2)
+    val parts = version.split("-nightly.", "-main.", "-n", limit = 2)
     require(parts[0].matches(STABLE_VERSION))
     val build = parts.getOrNull(1)?.let {
         require(Regex("[1-9][0-9]*").matches(it))
@@ -218,7 +218,7 @@ internal class AppUpdates(private val context: Context) {
                 require(indexSha.matches(COMMIT_SHA))
                 val index = boundedJsonObject(metadata("$GITHUB_API/contents/nightly.json?ref=$indexSha", raw = true))
                 val version = index.getString("version")
-                require("-nightly." in version)
+                require("-n" in version)
                 if (!newerVersion(version, BuildConfig.VERSION_NAME)) return@withContext null
                 val run = index.getLong("run")
                 require(run > 0)
