@@ -65,6 +65,7 @@ class BackgroundWorkTest {
             }
         }
         ProxyVpnService::class.java.getDeclaredField("core").apply { isAccessible = true }.set(service, fake)
+        VpnRuntimeState.update(VpnConnectionState.CONNECTED)
         // No actual VPN/JNI or device permissions are needed for this boundary.
         service.onStartCommand(Intent("net.megaproxy487.STOP"), 0, 1)
         val later = AtomicBoolean()
@@ -73,23 +74,29 @@ class BackgroundWorkTest {
             try { control.idle() } catch (error: Throwable) { failure.set(error) }
         }
         try {
-            assertTrue(entered.await(5, TimeUnit.SECONDS))
-            assertFalse(stoppedOnMain.get())
-            assertFalse(later.get())
-            var uiResponded = false
-            Handler(Looper.getMainLooper()).post { uiResponded = true }
+            try {
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                assertFalse(stoppedOnMain.get())
+                assertFalse(later.get())
+                var uiResponded = false
+                Handler(Looper.getMainLooper()).post { uiResponded = true }
+                shadowOf(Looper.getMainLooper()).idle()
+                assertTrue(uiResponded)
+                assertEquals(VpnConnectionState.CONNECTED, VpnRuntimeState.connection.value)
+            } finally {
+                release.countDown()
+                drain.join(5_000)
+            }
+            assertFalse(drain.isAlive)
+            assertNull(failure.get())
+            assertTrue(later.get())
             shadowOf(Looper.getMainLooper()).idle()
-            assertTrue(uiResponded)
+            assertEquals(VpnConnectionState.DISCONNECTED, VpnRuntimeState.connection.value)
         } finally {
-            release.countDown()
-            drain.join(5_000)
             controller.destroy()
             control.idle()
             shadowOf(Looper.getMainLooper()).idle()
         }
-        assertFalse(drain.isAlive)
-        assertNull(failure.get())
-        assertTrue(later.get())
     }
 
     @Test fun subscriptionSchedulingDoesNotReadStorageOnMain() {

@@ -207,6 +207,15 @@ class ProxyVpnService : VpnService() {
         if (intent?.action == ACTION_STOP) {
             reconnectAfterStart = false
             if (commandToken == null) store.setConnectionDesired(false)
+            if (isRunning) {
+                operationResult {
+                    getSystemService(NotificationManager::class.java).notify(
+                        NOTIFICATION_ID, notification(uiText(R.string.status_disconnecting)),
+                    )
+                }.onFailure {
+                    DiagnosticLog.add("event=vpn_stop_notification result=failed error=${it.javaClass.simpleName}")
+                }
+            }
             stopTunnel()
             stopSelf(commandStartId)
             return START_NOT_STICKY
@@ -872,7 +881,6 @@ class ProxyVpnService : VpnService() {
             if (stopped.third) TestDiagnosticLog.add("Stopping temporary VPN")
             else DiagnosticLog.add("Stopping VPN")
         }
-        VpnRuntimeState.update(VpnConnectionState.DISCONNECTED)
         resetRetryState()
         try {
             pending?.second?.stop()
@@ -883,9 +891,12 @@ class ProxyVpnService : VpnService() {
                 stopped.first?.close()
             } catch (error: java.io.IOException) {
                 DiagnosticLog.add("event=tun_close result=failed error=${error.javaClass.simpleName}")
+            } finally {
+                if (removeForeground) stopForeground(STOP_FOREGROUND_REMOVE)
+                // The Quick Settings tile can offer Connect again once teardown has completed.
+                VpnRuntimeState.update(VpnConnectionState.DISCONNECTED)
             }
         }
-        if (removeForeground) stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
     override fun onRevoke() {

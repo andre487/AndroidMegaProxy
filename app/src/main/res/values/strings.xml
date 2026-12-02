@@ -297,6 +297,7 @@
     <string name="delete_profile_confirmation">Delete profile?</string>
 
     <string name="status_connected">Connected</string>
+    <string name="status_disconnecting">Disconnecting…</string>
     <string name="status_connecting">Connecting</string>
     <string name="status_disconnected">Disconnected</string>
     <string name="status_connecting_progress">Connecting…</string>

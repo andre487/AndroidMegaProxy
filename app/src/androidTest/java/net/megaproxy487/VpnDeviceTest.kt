@@ -499,16 +499,22 @@ class VpnDeviceTest : DeviceTestBase() {
         connect()
         roundTrip()
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
-        var action: android.app.Notification.Action? = null
+        var disconnect: Pair<String, android.app.PendingIntent>? = null
         await("VPN notification must expose Disconnect") {
-            action = manager.activeNotifications.asSequence().flatMap {
-                it.notification.actions.orEmpty().asSequence()
-            }.firstOrNull { it.title.toString() == text(R.string.disconnect) }
-            action != null
+            disconnect = manager.activeNotifications.firstNotNullOfOrNull { posted ->
+                val action = posted.notification.actions.orEmpty()
+                    .firstOrNull { it.title.toString() == text(R.string.disconnect) }
+                action?.actionIntent?.let { posted.key to it }
+            }
+            disconnect != null
         }
         // Send the published PendingIntent through Android; shade expansion varies by API/device.
-        requireNotNull(action).actionIntent.send()
+        val (notificationKey, action) = requireNotNull(disconnect)
+        action.send()
         stopped()
+        await("VPN notification remained after disconnect") {
+            manager.activeNotifications.none { it.key == notificationKey }
+        }
         directOriginUnavailable()
     }
 

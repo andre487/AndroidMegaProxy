@@ -296,6 +296,7 @@
     <string name="delete_profile_confirmation">Удалить профиль?</string>
 
     <string name="status_connected">Подключено</string>
+    <string name="status_disconnecting">Отключение…</string>
     <string name="status_connecting">Подключение</string>
     <string name="status_disconnected">Отключено</string>
     <string name="status_connecting_progress">Подключение…</string>
