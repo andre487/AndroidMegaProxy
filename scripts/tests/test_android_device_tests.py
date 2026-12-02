@@ -71,11 +71,13 @@ class InstrumentationResultTest(unittest.TestCase):
                     else [ready]
                 )
 
+                wifi_states = iter(["Wi-Fi is disabled", "Wi-Fi is enabled"])
+
                 def response(*args):
                     if args == ("dumpsys", "connectivity"):
                         return next(connections)
                     if args == ("dumpsys", "wifi"):
-                        return "Wi-Fi is disabled"
+                        return next(wifi_states)
                     return ""
 
                 shell = Mock(side_effect=response)
@@ -100,7 +102,15 @@ class InstrumentationResultTest(unittest.TestCase):
                 else:
                     shell.assert_any_call("cmd", "-w", "phone", "data", "disable")
                     shell.assert_any_call("svc", "wifi", "disable")
-                    shell.assert_any_call("svc", "wifi", "enable")
+                    shell.assert_has_calls(
+                        [
+                            call("svc", "wifi", "enable"),
+                            call("dumpsys", "wifi"),
+                            call(
+                                "cmd", "wifi", "connect-network", "AndroidWifi", "open"
+                            ),
+                        ]
+                    )
                 self.assertNotIn(m.PACKAGE, str(shell.call_args_list))
 
     def test_api26_waits_for_wifi_after_an_empty_boot_scan(self):

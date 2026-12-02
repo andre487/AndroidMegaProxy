@@ -2,22 +2,13 @@ package net.megaproxy487
 
 import android.os.Process
 import android.util.Base64
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTextReplacement
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.uiautomator.By
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import net.megaproxy487.model.KeyPassphrase
 import net.megaproxy487.model.ProxyType
 import net.megaproxy487.model.SshAuthMode
 import org.junit.Assert.*
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -25,15 +16,22 @@ import java.security.KeyStore
 
 @RunWith(AndroidJUnit4::class)
 class KeystoreProcessDeviceTest : DeviceTestBase() {
-    @get:Rule(order = Int.MIN_VALUE) val compose = createEmptyComposeRule()
-
-    private fun clickAppButton(id: Int, inDialog: Boolean = false) {
-        val dialog = hasAnyAncestor(isDialog())
-        val target = hasText(text(id)) and hasClickAction() and (if (inDialog) dialog else !dialog) and
-            SemanticsMatcher.keyNotDefined(androidx.compose.ui.semantics.SemanticsProperties.Disabled)
-        compose.waitUntil(10_000) { compose.onAllNodes(target).fetchSemanticsNodes().size == 1 }
-        compose.onNode(target)
-            .performSemanticsAction(SemanticsActions.OnClick) { it() }
+    private fun clickAppButton(id: Int) {
+        val label = text(id)
+        // Only the active window owns input when the passphrase dialog overlays Connect.
+        await("Missing enabled button: $label") {
+            val root = instrumentation.uiAutomation.rootInActiveWindow ?: return@await false
+            if (root.packageName != context.packageName) return@await false
+            fun clickLabel(node: AccessibilityNodeInfo): Boolean {
+                if (!node.isEnabled) return false
+                if (node.isVisibleToUser && node.text?.toString() == label) {
+                    val button = generateSequence(node) { it.parent }.firstOrNull { it.isClickable }
+                    return button?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+                }
+                return (0 until node.childCount).any { node.getChild(it)?.let(::clickLabel) == true }
+            }
+            clickLabel(root)
+        }
     }
 
     @Test fun credentialsSurviveProcessRestart() {
@@ -87,19 +85,16 @@ class KeystoreProcessDeviceTest : DeviceTestBase() {
             }
             scenario.recreate()
             clickAppButton(R.string.connect)
-            clickAppButton(R.string.cancel, inDialog = true)
+            clickAppButton(R.string.cancel)
             stopped()
             clickAppButton(R.string.connect)
-            val input = compose.onNode(hasAnyAncestor(isDialog()) and hasSetTextAction())
-            input.performTextReplacement("incorrect")
-            clickAppButton(R.string.connect, inDialog = true)
-            compose.waitUntil(10_000) {
-                compose.onAllNodes(hasAnyAncestor(isDialog()) and hasText(text(R.string.ssh_unlock_failed)))
-                    .fetchSemanticsNodes().isNotEmpty()
-            }
+            val input = By.clazz("android.widget.EditText").pkg(context.packageName)
+            appNode(input).text = "incorrect"
+            clickAppButton(R.string.connect)
+            appNode(By.text(text(R.string.ssh_unlock_failed)))
             assertFalse(store.isConnectionDesired())
-            input.performTextReplacement(phrase)
-            connect { clickAppButton(R.string.connect, inDialog = true) }
+            appNode(input).text = phrase
+            connect { clickAppButton(R.string.connect) }
             roundTrip()
             assertTrue(store.activeProfile().config.privateKeyPassphrase == KeyPassphrase(phrase))
             marker.delete()
