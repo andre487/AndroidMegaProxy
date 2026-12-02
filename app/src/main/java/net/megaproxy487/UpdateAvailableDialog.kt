@@ -26,10 +26,11 @@ internal fun UpdateAvailableDialog(activity: Activity, openRequest: Int, onOpen:
     val lifecycle = LocalLifecycleOwner.current
     val preferences = remember { UpdatePreferences(activity) }
     var update by remember { mutableStateOf<AppUpdate?>(null) }
+    var openedUpdate by remember { mutableStateOf<String?>(null) }
     var openFailed by remember { mutableStateOf(false) }
     DisposableEffect(lifecycle, openRequest) {
         fun refresh(suppress: Boolean = false) {
-            update = if (suppress) null else preferences.pending()
+            update = if (suppress) null else preferences.pending()?.takeUnless { UpdatePreferences.key(it) == openedUpdate }
             openFailed = false
         }
         val observer = LifecycleEventObserver { _, event ->
@@ -70,7 +71,8 @@ internal fun UpdateAvailableDialog(activity: Activity, openRequest: Int, onOpen:
                         later()
                     } catch (_: Exception) { openFailed = true }
                 } else {
-                    later()
+                    openedUpdate = UpdatePreferences.key(candidate)
+                    update = null
                     onOpen()
                 }
             }) { Text(stringResource(if (candidate.source == UpdateSource.FDROID) R.string.update_in_fdroid else R.string.update_notification_open)) }

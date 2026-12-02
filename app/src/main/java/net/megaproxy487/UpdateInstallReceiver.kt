@@ -20,6 +20,9 @@ import net.megaproxy487.vpn.VpnRuntimeState
 
 private const val DISMISS_CONFIRMATION = "net.megaproxy487.DISMISS_INSTALL_CONFIRMATION"
 
+// Serialize consent changes with the final handoff to Android. APK I/O stays outside the lock.
+internal val automaticInstallLock = Any()
+
 internal fun cancelAutomaticInstall(context: Context) {
     val installer = context.packageManager.packageInstaller
     for (session in installer.mySessions.filter { it.appPackageName == context.packageName && it.isSealed }) {
@@ -53,7 +56,13 @@ internal suspend fun submitAutomaticUpdate(
             // Android can remove a notification without delivering its delete intent.
         }
         if (pending.isNotEmpty()) cancelAutomaticInstall(context)
-        val apk = download(update)
+        if (prefs.signatureRejected(update)) throw UiException(R.string.update_signature_error)
+        val apk = try {
+            download(update)
+        } catch (error: UiException) {
+            if (error.textId == R.string.update_signature_error) prefs.rejectSignature(update)
+            throw error
+        }
         if (!eligible()) return@withContext false
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
@@ -69,13 +78,16 @@ internal suspend fun submitAutomaticUpdate(
                     apk.inputStream().use { it.copyTo(output) }
                     session.fsync(output)
                 }
-                ensureActive()
-                if (!eligible()) return@withContext false
                 val callback = Intent(context, UpdateInstallReceiver::class.java)
                     .putExtra("source", update.source.name).putExtra("version", update.version)
                 val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-                session.commit(PendingIntent.getBroadcast(context, id, callback, flags).intentSender)
-                submitted = true
+                val sender = PendingIntent.getBroadcast(context, id, callback, flags).intentSender
+                synchronized(automaticInstallLock) {
+                    ensureActive()
+                    if (!eligible()) return@withContext false
+                    session.commit(sender)
+                    submitted = true
+                }
             }
         } finally {
             if (!submitted) installer.abandonSession(id)

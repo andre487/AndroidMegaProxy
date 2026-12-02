@@ -192,7 +192,7 @@ internal class AppUpdates(private val context: Context) {
     fun githubChannel(): UpdateSource = if (preferences.getBoolean("github_nightly", false))
         UpdateSource.GITHUB_NIGHTLY else UpdateSource.GITHUB
 
-    fun select(source: UpdateSource) {
+    fun select(source: UpdateSource): Unit = synchronized(automaticInstallLock) {
         val changed = source != source()
         preferences.edit().putString("source", source.name).apply {
             if (source != UpdateSource.FDROID) putBoolean("github_nightly", source == UpdateSource.GITHUB_NIGHTLY)

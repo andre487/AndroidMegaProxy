@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.job.JobScheduler
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import kotlinx.coroutines.async
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -144,11 +145,20 @@ class UpdateNotificationsTest {
 
     @Implements(PackageInstaller.Session::class)
     class RecordingInstallSession : ShadowPackageInstaller.ShadowSession() {
-        companion object { val bytes = ByteArrayOutputStream() }
+        companion object {
+            val bytes = ByteArrayOutputStream()
+            var onStaged: (() -> Unit)? = null
+        }
 
         // The default Robolectric session discards every byte written to it.
         @Implementation
-        override fun openWrite(name: String, offsetBytes: Long, lengthBytes: Long): OutputStream = bytes
+        override fun openWrite(name: String, offsetBytes: Long, lengthBytes: Long): OutputStream =
+            object : java.io.FilterOutputStream(bytes) {
+                override fun close() {
+                    super.close()
+                    onStaged?.invoke()
+                }
+            }
     }
 
     @Config(shadows = [RecordingInstallSession::class])
@@ -180,6 +190,32 @@ class UpdateNotificationsTest {
         }
     }
 
+    @Config(shadows = [RecordingInstallSession::class])
+    @Test fun revokingConsentAfterStagingAbandonsTheOpenSession() = kotlinx.coroutines.runBlocking {
+        val update = AppUpdate(UpdateSource.GITHUB, "99.0.0")
+        val prefs = UpdatePreferences(app)
+        AppUpdates(app).select(update.source)
+        prefs.setAutoInstall(update.source, true)
+        prefs.detected(update.source, update)
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
+        val apk = java.io.File(app.cacheDir, "verified.apk").apply { writeBytes(byteArrayOf(1)) }
+        val staged = java.util.concurrent.CountDownLatch(1)
+        RecordingInstallSession.onStaged = { staged.countDown() }
+        try {
+            val submitted = synchronized(automaticInstallLock) {
+                val worker = async(kotlinx.coroutines.Dispatchers.IO) { submitAutomaticUpdate(app, update) { apk } }
+                assertTrue(staged.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                prefs.setAutoInstall(update.source, false)
+                worker
+            }
+            assertFalse(submitted.await())
+            assertTrue(app.packageManager.packageInstaller.mySessions.isEmpty())
+        } finally {
+            RecordingInstallSession.onStaged = null
+            apk.delete()
+        }
+    }
+
     @Test fun backgroundDownloadRequiresChannelConsentAndRechecksBeforeInstall() = kotlinx.coroutines.runBlocking {
         val prefs = UpdatePreferences(app)
         shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
@@ -199,6 +235,31 @@ class UpdateNotificationsTest {
             assertTrue(app.packageManager.packageInstaller.mySessions.isEmpty())
             prefs.automatic = true
         }
+    }
+
+    @Test fun signatureMismatchBlocksOnlyTheSameBackgroundArtifactInItsChannel() = kotlinx.coroutines.runBlocking {
+        val prefs = UpdatePreferences(app)
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
+        var downloads = 0
+        suspend fun attempt(candidate: AppUpdate) {
+            AppUpdates(app).select(candidate.source)
+            prefs.setAutoInstall(candidate.source, true)
+            prefs.detected(candidate.source, candidate)
+            val error = runCatching {
+                submitAutomaticUpdate(app, candidate) {
+                    downloads++
+                    throw UiException(R.string.update_signature_error)
+                }
+            }.exceptionOrNull()
+            assertEquals(R.string.update_signature_error, (error as UiException).textId)
+        }
+        val update = AppUpdate(UpdateSource.GITHUB, "99.0.0", sha256 = "a".repeat(64))
+        attempt(update)
+        attempt(update)
+        assertEquals(1, downloads)
+        attempt(update.copy(source = UpdateSource.GITHUB_NIGHTLY, version = "99.0.0-n1"))
+        attempt(update.copy(sha256 = "b".repeat(64)))
+        assertEquals(3, downloads)
     }
 
     @Test fun defaultsEnabledButUnknownInstallerSchedulesNothing() {

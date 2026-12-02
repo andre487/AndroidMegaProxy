@@ -39,7 +39,7 @@ internal class UpdatePreferences(private val context: Context) {
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
     var automatic: Boolean
         get() = prefs.getBoolean("automatic", true)
-        set(value) {
+        set(value) = synchronized(automaticInstallLock) {
             prefs.edit().putBoolean("automatic", value).apply()
             if (!value) cancelAutomaticInstall(context)
         }
@@ -47,7 +47,7 @@ internal class UpdatePreferences(private val context: Context) {
     fun autoInstall(source: UpdateSource): Boolean =
         source != UpdateSource.FDROID && prefs.getBoolean("auto_install_${source.name}", false)
 
-    fun setAutoInstall(source: UpdateSource, enabled: Boolean) {
+    fun setAutoInstall(source: UpdateSource, enabled: Boolean): Unit = synchronized(automaticInstallLock) {
         if (source == UpdateSource.FDROID) return
         prefs.edit().putBoolean("auto_install_${source.name}", enabled).apply()
         if (!enabled && AppUpdates(context).source() == source) cancelAutomaticInstall(context)
@@ -92,6 +92,13 @@ internal class UpdatePreferences(private val context: Context) {
         return update
     }
 
+    fun signatureRejected(update: AppUpdate): Boolean =
+        update.sha256 != null && prefs.getString("rejected_digest_${update.source.name}", null) == update.sha256
+
+    fun rejectSignature(update: AppUpdate) {
+        prefs.edit().putString("rejected_digest_${update.source.name}", update.sha256).apply()
+    }
+
     fun needsInstallConfirmation(update: AppUpdate) =
         prefs.getString("confirm_version_${update.source.name}", null) == update.version
 
@@ -109,7 +116,7 @@ internal class UpdatePreferences(private val context: Context) {
         prefs.edit().remove("confirm_session").apply()
     }
 
-    fun remindLater(update: AppUpdate, now: Long = System.currentTimeMillis()) {
+    fun remindLater(update: AppUpdate, now: Long = System.currentTimeMillis()): Unit = synchronized(automaticInstallLock) {
         snooze(update, now)
         if (autoInstall(update.source)) cancelAutomaticInstall(context)
     }
@@ -126,7 +133,7 @@ internal class UpdatePreferences(private val context: Context) {
         prefs.edit().putString("notified", key(update)).putLong("notified_at", now).apply()
     }
 
-    fun skip(key: String) {
+    fun skip(key: String): Unit = synchronized(automaticInstallLock) {
         val skipped = prefs.getStringSet("skipped_versions", emptySet()).orEmpty() + key
         prefs.edit().putStringSet("skipped_versions", skipped).apply()
         val source = AppUpdates(context).source() ?: return

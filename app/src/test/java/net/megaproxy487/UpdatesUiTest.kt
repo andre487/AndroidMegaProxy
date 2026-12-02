@@ -238,10 +238,12 @@ class UpdatesUiTest : MainUiTestBase() {
         }
     }
 
-    @Test fun launchDialogOffersGithubNavigationAndSnoozesWithoutDownloading() {
+    @Test fun openingGithubUpdateLeavesAutomaticInstallationPending() {
         AppUpdates(activity).select(UpdateSource.GITHUB)
         val prefs = UpdatePreferences(activity)
-        prefs.detected(UpdateSource.GITHUB, AppUpdate(UpdateSource.GITHUB, "99.0.0"))
+        val candidate = AppUpdate(UpdateSource.GITHUB, "99.0.0")
+        prefs.detected(candidate.source, candidate)
+        prefs.setAutoInstall(candidate.source, true)
         var opened = 0
         content { UpdateAvailableDialog(activity, 0) { opened++ } }
         node(R.string.update_skip).assertIsDisplayed()
@@ -249,7 +251,7 @@ class UpdatesUiTest : MainUiTestBase() {
         node(R.string.update_notification_open).performClick()
         compose.runOnIdle {
             assertEquals(1, opened)
-            assertNull(prefs.pending())
+            assertEquals(candidate, prefs.pending())
         }
         compose.onNode(isDialog()).assertDoesNotExist()
     }
