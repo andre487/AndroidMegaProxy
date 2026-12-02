@@ -62,6 +62,21 @@ class UpdatesUiTest : MainUiTestBase() {
         assertEquals(UpdateSource.GITHUB, AppUpdates(activity).source())
     }
 
+    @Test fun nightlyDownloadRequiresItsOwnConsent() {
+        var downloads = 0
+        val model = UpdatesViewModel(activity.application, checkUpdate = { AppUpdate(it, "99.0.0-main.42") },
+            downloadUpdate = { downloads++; throw UiException(R.string.update_nightly_unavailable) })
+        model.select(UpdateSource.GITHUB_MAIN)
+        content { UpdatesScreen(activity, {}, model) }
+        node(R.string.update_check).performScrollTo().performClick()
+        node(R.string.update_download).performScrollTo().performClick()
+        node(R.string.update_nightly_consent).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, downloads) }
+        compose.onNode(hasText(activity.uiText(R.string.update_download)) and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        node(R.string.update_nightly_unavailable).assertExists()
+        compose.runOnIdle { assertEquals(1, downloads); assertNull(model.update) }
+    }
+
     @Test fun fdroidNeverDownloadsAndFailureDoesNotSwitchSource() {
         val model = UpdatesViewModel(activity.application, checkUpdate = { throw UiException(R.string.update_not_published) },
             downloadUpdate = { error("Must not download") })

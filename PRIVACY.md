@@ -78,6 +78,7 @@ no automatic check runs until you choose a source. These services receive update
 source IP address, not your profiles, credentials, browsing history, or application inventory.
 You can change the source or disable automatic checks in Settings → App updates. APK downloads
 from GitHub require explicit confirmation and installation requires a separate user action.
+When you confirm a Nightly download, MegaProxy contacts nightly.link for a temporary download link. That service receives your IP address and the requested public artifact ID. Background checks contact GitHub directly.
 See [update behavior](docs/en/updates.md) for scheduling, reminders, and source selection.
 
 ## Sharing and contacting support

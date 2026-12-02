@@ -130,7 +130,13 @@ internal class UpdatesViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             try { operation() }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) { message = (error as? UiException)?.textId ?: R.string.update_failed }
+            catch (error: Exception) {
+                message = (error as? UiException)?.textId ?: R.string.update_failed
+                if (message == R.string.update_nightly_unavailable) {
+                    update = null
+                    UpdatePreferences(getApplication()).nightlyUnavailable()
+                }
+            }
             finally { busy = false }
         }
     }
@@ -170,6 +176,7 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
                 "available" -> R.string.update_background_available
                 "network_error" -> R.string.update_background_retry
                 "interrupted" -> R.string.update_background_interrupted
+                "nightly_unavailable" -> R.string.update_nightly_unavailable
                 else -> R.string.update_background_error
             }
             Text(stringResource(result))
@@ -261,7 +268,7 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
             onDismissRequest = { consent = false },
             title = { DialogTitle(stringResource(R.string.update_download)) },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.update_github_consent))
+                Text(stringResource(if (model.source == UpdateSource.GITHUB_MAIN) R.string.update_nightly_consent else R.string.update_github_consent))
             } },
             confirmButton = { TextButton(onClick = { consent = false; model.download() }) {
                 Text(stringResource(R.string.update_download))

@@ -61,6 +61,12 @@ internal class UpdatePreferences(private val context: Context) {
         }.apply()
     }
 
+    fun nightlyUnavailable() {
+        if (AppUpdates(context).source() != UpdateSource.GITHUB_MAIN) return
+        detected(UpdateSource.GITHUB_MAIN, null)
+        UpdateNotifications.cancel(context)
+    }
+
     fun pending(now: Long = System.currentTimeMillis()): AppUpdate? {
         if (!automatic) return null
         val source = UpdateSource.entries.firstOrNull { it.name == prefs.getString("detected_source", null) } ?: return null
@@ -209,7 +215,10 @@ internal suspend fun runBackgroundUpdateCheck(
         throw cancelled
     } catch (error: Exception) {
         retry = error is java.io.IOException
-        prefs.backgroundFinished(if (retry) "network_error" else "error")
+        if (error is UiException && error.textId == R.string.update_nightly_unavailable) {
+            prefs.nightlyUnavailable()
+            prefs.backgroundFinished("nightly_unavailable")
+        } else prefs.backgroundFinished(if (retry) "network_error" else "error")
     }
     return retry && prefs.automatic && AppUpdates(context).source() == source
 }

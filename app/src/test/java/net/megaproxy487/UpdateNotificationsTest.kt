@@ -59,6 +59,20 @@ class UpdateNotificationsTest {
         assertNull(scheduler.getPendingJob(UPDATE_JOB_ID))
     }
 
+    @Test fun expiredNightlyClearsPendingUpdateAndNotification() = kotlinx.coroutines.runBlocking {
+        val source = UpdateSource.GITHUB_MAIN
+        AppUpdates(app).select(source)
+        val update = AppUpdate(source, "99.0.0-main.42")
+        val prefs = UpdatePreferences(app)
+        prefs.detected(source, update)
+        UpdateNotifications.show(app, update)
+        assertNotNull(prefs.pending())
+        assertFalse(runBackgroundUpdateCheck(app, source) { throw UiException(R.string.update_nightly_unavailable) })
+        assertNull(prefs.pending())
+        assertNull(shadowOf(notifications).getNotification(UPDATE_NOTIFICATION_ID))
+        assertEquals("nightly_unavailable", prefs.lastBackgroundResult)
+    }
+
     @Test fun reminderPersistsAndDoesNotPostBeforeOneWeek() {
         AppUpdates(app).select(UpdateSource.FDROID)
         val update = AppUpdate(UpdateSource.FDROID, "0.1.2")

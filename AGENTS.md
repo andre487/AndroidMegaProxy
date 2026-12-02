@@ -88,8 +88,8 @@ branch names, credentials, signing material, or other secrets.
   `VIRUSTOTAL_API_KEY` secret. Wait for completed analyses; API errors, timeouts and malicious or
   suspicious verdicts block publication. Attach hash-addressed links and Markdown/JSON reports.
   PR CI never receives the key or submits APKs.
-- GitHub updates default to stable. The opt-in main channel uses signed, scanned prereleases
-  and advances the published commit pointer only after publication. Keep first-parent version codes
+- GitHub updates default to stable. The opt-in main channel uses signed, scanned Actions artifacts retained for 30 days.
+  Publish the run index after all ABI uploads. Use nightly.link only with download consent and verify the archive digest from GitHub. Keep first-parent version codes
   ordered across both channels with the existing per-ABI offsets.
 - Update checks default to daily background checks: official F-Droid installers and installer packages handling
   fdroidrepo/fdroidrepos links use its API; other named installers use GitHub. Unknown installers

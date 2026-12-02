@@ -58,19 +58,14 @@ internal fun newerVersion(candidate: String, installed: String): Boolean {
     return comparison.firstOrNull { (a, b) -> a != b }?.let { (a, b) -> a > b } ?: false
 }
 
-internal fun parseGithubUpdate(json: String, installedVersion: String, variant: String, mainSha: String? = null): AppUpdate? {
+internal fun parseGithubUpdate(json: String, installedVersion: String, variant: String): AppUpdate? {
     require(variant in setOf("universal", "arm64-v8a", "armeabi-v7a", "x86", "x86_64"))
     val filename = "mega-proxy-$variant.apk"
     val release = boundedJsonObject(json)
-    require(!release.getBoolean("draft") && release.getBoolean("prerelease") == (mainSha != null))
+    require(!release.getBoolean("draft") && !release.getBoolean("prerelease"))
     val tag = release.getString("tag_name")
-    val version = if (mainSha == null) {
-        require(tag.startsWith("v") && "-main." !in tag)
-        tag.removePrefix("v")
-    } else {
-        require(mainSha.matches(Regex("[a-f0-9]{40}")) && tag == "main-$mainSha")
-        release.getString("name").also { require("-main." in it) }
-    }
+    require(tag.startsWith("v") && "-main." !in tag)
+    val version = tag.removePrefix("v")
     if (!newerVersion(version, installedVersion)) return null
     val assets = release.getJSONArray("assets")
     val matches = (0 until assets.length()).map { assets.getJSONObject(it) }
@@ -84,7 +79,49 @@ internal fun parseGithubUpdate(json: String, installedVersion: String, variant: 
     require(Regex("sha256:[a-fA-F0-9]{64}").matches(digest))
     val size = asset.getLong("size")
     require(size in 1..MAX_UPDATE_APK_BYTES)
-    return AppUpdate(if (mainSha == null) UpdateSource.GITHUB else UpdateSource.GITHUB_MAIN, version, url, digest.removePrefix("sha256:").lowercase(), size)
+    return AppUpdate(UpdateSource.GITHUB, version, url, digest.removePrefix("sha256:").lowercase(), size)
+}
+
+internal fun parseNightlyArtifact(json: String, version: String, variant: String): AppUpdate {
+    val artifacts = boundedJsonObject(json).getJSONArray("artifacts")
+    val asset = (0 until artifacts.length()).map { artifacts.getJSONObject(it) }
+        .singleOrNull { it.getString("name") == "nightly-$variant" }
+    if (asset == null || asset.getBoolean("expired")) throw UiException(R.string.update_nightly_unavailable)
+    val id = asset.getLong("id")
+    val size = asset.getLong("size_in_bytes")
+    val digest = asset.getString("digest")
+    require(id > 0 && size in 1..MAX_UPDATE_APK_BYTES && digest.matches(Regex("sha256:[a-f0-9]{64}")))
+    return AppUpdate(UpdateSource.GITHUB_MAIN, version,
+        "https://nightly.link/andre487/AndroidMegaProxy/actions/artifacts/$id.zip", digest.removePrefix("sha256:"), size)
+}
+
+internal fun unpackNightly(archive: File, apk: File, variant: String, checkActive: () -> Unit) {
+    java.util.zip.ZipFile(archive).use { zip ->
+        require(zip.size() == 1)
+        val entry = zip.entries().nextElement()
+        require(entry.name == "mega-proxy-$variant.apk")
+        zip.getInputStream(entry).use { input ->
+            copyUpdate(input, apk, entry.size, checkActive = checkActive)
+        }
+    }
+}
+
+private fun copyUpdate(input: InputStream, file: File, size: Long, digest: MessageDigest? = null, checkActive: () -> Unit) {
+    require(size in 1..MAX_UPDATE_APK_BYTES)
+    file.outputStream().use { output ->
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            checkActive()
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= size)
+            digest?.update(buffer, 0, count)
+            output.write(buffer, 0, count)
+        }
+        require(total == size)
+    }
 }
 
 internal fun parseFdroidUpdate(json: String, installedCode: Long): AppUpdate? {
@@ -143,8 +180,9 @@ internal class AppUpdates(private val context: Context) {
     }
 
     suspend fun check(source: UpdateSource): AppUpdate? = withContext(Dispatchers.IO) {
-        fun metadata(url: String) = request(url) { connection ->
-            if (connection.responseCode == 404) throw UiException(R.string.update_not_published)
+        fun metadata(url: String, raw: Boolean = false) = request(url, raw = raw) { connection ->
+            if (connection.responseCode == 404 || connection.responseCode == 410)
+                throw UiException(if (source == UpdateSource.GITHUB_MAIN) R.string.update_nightly_unavailable else R.string.update_not_published)
             if (connection.responseCode == 429 || connection.responseCode in 500..599)
                 throw java.io.IOException("Update service temporarily unavailable")
             require(connection.responseCode == 200)
@@ -156,10 +194,13 @@ internal class AppUpdates(private val context: Context) {
             UpdateSource.FDROID -> parseFdroidUpdate(metadata(FDROID_UPDATE_API), installedCode())
             UpdateSource.GITHUB -> parseGithubUpdate(metadata(GITHUB_RELEASES_API), BuildConfig.VERSION_NAME, BuildConfig.APK_VARIANT)
             UpdateSource.GITHUB_MAIN -> {
-                val ref = boundedJsonObject(metadata("$GITHUB_API/git/ref/heads/published/github-main"))
-                val sha = ref.getJSONObject("object").getString("sha")
-                require(sha.matches(Regex("[a-f0-9]{40}")))
-                parseGithubUpdate(metadata("$GITHUB_API/releases/tags/main-$sha"), BuildConfig.VERSION_NAME, BuildConfig.APK_VARIANT, sha)
+                val index = boundedJsonObject(metadata("$GITHUB_API/contents/nightly.json?ref=published%2Fgithub-main", raw = true))
+                val version = index.getString("version")
+                require("-main." in version)
+                if (!newerVersion(version, BuildConfig.VERSION_NAME)) return@withContext null
+                val run = index.getLong("run")
+                require(run > 0)
+                parseNightlyArtifact(metadata("$GITHUB_API/actions/runs/$run/artifacts"), version, BuildConfig.APK_VARIANT)
             }
         }
     }
@@ -172,28 +213,26 @@ internal class AppUpdates(private val context: Context) {
         val apk = File(directory, partial.nameWithoutExtension + ".apk")
         try {
             val digest = MessageDigest.getInstance("SHA-256")
-            request(requireNotNull(update.apkUrl)) { connection ->
+            val nightly = update.source == UpdateSource.GITHUB_MAIN
+            request(requireNotNull(update.apkUrl), nightly = nightly) { connection ->
+                if (nightly && connection.responseCode in listOf(404, 410)) throw UiException(R.string.update_nightly_unavailable)
                 require(connection.responseCode == 200)
                 connection.inputStream.use { input ->
-                    partial.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        var total = 0L
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            total += count
-                            require(total <= update.size && total <= MAX_UPDATE_APK_BYTES)
-                            digest.update(buffer, 0, count)
-                            output.write(buffer, 0, count)
-                        }
-                        require(total == update.size)
-                    }
+                    copyUpdate(input, partial, update.size, digest) { coroutineContext.ensureActive() }
                 }
             }
             require(digest.digest().hex() == update.sha256)
-            verifyApk(partial, update.version)
-            check(partial.renameTo(apk))
+            if (nightly) {
+                val extracted = File.createTempFile("nightly-", ".part", directory)
+                try {
+                    unpackNightly(partial, extracted, BuildConfig.APK_VARIANT) { coroutineContext.ensureActive() }
+                    verifyApk(extracted, update.version)
+                    check(extracted.renameTo(apk))
+                } finally { extracted.delete() }
+            } else {
+                verifyApk(partial, update.version)
+                check(partial.renameTo(apk))
+            }
             pruneUpdateCache(directory, apk)
             apk
         } finally {
@@ -223,14 +262,17 @@ internal class AppUpdates(private val context: Context) {
 private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
 
 // GitHub release assets redirect to its CDN. Only HTTPS redirects on these exact hosts are allowed.
-private fun <T> request(url: String, read: (HttpURLConnection) -> T): T {
+private fun <T> request(url: String, nightly: Boolean = false, raw: Boolean = false, read: (HttpURLConnection) -> T): T {
     var current = url
     repeat(6) {
         val uri = URI(current)
         require(uri.scheme == "https" && uri.userInfo == null && (uri.port == -1 || uri.port == 443))
-        require(uri.host in setOf("api.github.com", "github.com", "release-assets.githubusercontent.com", "f-droid.org"))
+        if (nightly) {
+            require(uri.host == "nightly.link" || uri.host.orEmpty().matches(Regex("productionresults[a-z0-9]+\\.blob\\.core\\.windows\\.net")))
+        } else require(uri.host in setOf("api.github.com", "github.com", "release-assets.githubusercontent.com", "f-droid.org"))
         val connection = uri.toURL().openConnection() as HttpURLConnection
         try {
+            if (raw) connection.setRequestProperty("Accept", "application/vnd.github.raw+json")
             connection.connectTimeout = 15_000
             connection.readTimeout = 30_000
             connection.instanceFollowRedirects = false

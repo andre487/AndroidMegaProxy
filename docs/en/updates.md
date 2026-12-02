@@ -78,6 +78,8 @@ an up-to-date result. Network/API failures never silently switch the source to G
 
 Under **GitHub update channel**, **Stable** (default) tracks stable releases. Choose **main** to receive development builds. Both channels update the installed app in place and retain profiles. Switching back to Stable waits for a newer stable version. Choosing F-Droid hides the GitHub channel setting.
 
+Nightly APKs are retained as Actions artifacts for 30 days. After download confirmation, nightly.link directs the app to the archive. MegaProxy verifies its SHA-256 against GitHub before opening it. An expired or deleted build is shown as unavailable until another build is published.
+
 Both GitHub channels preserve the installed APK variant:
 `universal`, `arm64-v8a`, `armeabi-v7a`, `x86`, or `x86_64`. The variant is recorded at build time;
 it is not inferred from the phone's CPU. If that release lacks the matching APK, the check fails
@@ -113,8 +115,8 @@ are not sent. Providers see the request and its source IP under their own privac
 
 - F-Droid metadata: `https://f-droid.org/api/v1/packages/net.megaproxy487`.
 - GitHub metadata: `https://api.github.com/repos/andre487/AndroidMegaProxy/releases/latest`.
-- GitHub main metadata: the `published/github-main` Git ref and the release tagged `main-<commit SHA>` via the same API.
-- Consented APK downloads: the matching version-specific asset under
+- GitHub main metadata: the published index at `contents/nightly.json?ref=published%2Fgithub-main` and the corresponding run’s Actions artifact metadata via the same API.
+- Consented stable APK downloads: the matching version-specific asset under
   `https://github.com/andre487/AndroidMegaProxy/releases/download/`, with HTTPS redirects to GitHub's
   release asset CDN (`release-assets.githubusercontent.com`).
 

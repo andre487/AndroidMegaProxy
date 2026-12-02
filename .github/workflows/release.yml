@@ -28,17 +28,16 @@ jobs:
         with:
           fetch-depth: 0
       - id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_RUN_ATTEMPT" == 1 ]] || exit 0
             previous=refs/remotes/origin/published/github-main
             if git show-ref --verify --quiet "$previous"; then
-              published=$(git rev-parse "$previous")
+              manifest=$(git show "$previous:nightly.json")
+              published=$(jq -er .sha <<< "$manifest")
               [[ "$published" != "$GITHUB_SHA" ]] || exit 0
               git merge-base --is-ancestor "$published" "$GITHUB_SHA"
-              published_at=$(gh release view "main-$published" --json publishedAt --jq .publishedAt)
+              published_at=$(jq -er .published <<< "$manifest")
               [[ ${published_at:0:10} != "$(date -u +%F)" ]] || exit 0
             fi
             echo "height=$(git rev-list --first-parent --count HEAD)" >> "$GITHUB_OUTPUT"
@@ -143,26 +142,74 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
-      - name: Publish main prerelease
+      - name: Upload Nightly universal
+        if: github.event_name == 'schedule'
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-universal
+          path: dist/release/mega-proxy-universal.apk
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload Nightly arm64-v8a
+        if: github.event_name == 'schedule'
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-arm64-v8a
+          path: dist/release/mega-proxy-arm64-v8a.apk
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload Nightly armeabi-v7a
+        if: github.event_name == 'schedule'
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-armeabi-v7a
+          path: dist/release/mega-proxy-armeabi-v7a.apk
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload Nightly x86
+        if: github.event_name == 'schedule'
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-x86
+          path: dist/release/mega-proxy-x86.apk
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload Nightly x86_64
+        if: github.event_name == 'schedule'
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-x86_64
+          path: dist/release/mega-proxy-x86_64.apk
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish Nightly artifact index
         if: github.event_name == 'schedule'
         env:
-          GH_TOKEN: ${{ github.token }}
           HEIGHT: ${{ needs.plan.outputs.height }}
         run: |
-          tag="main-$GITHUB_SHA"
           version=$(sed -nE 's/^[[:space:]]*versionName = "([0-9.]+)"$/\1/p' app/build.gradle.kts)
           [[ -n "$version" ]]
-          assets=(dist/release/*.apk dist/release/SHA256SUMS dist/release/VIRUSTOTAL.{md,json})
-          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
-            if [[ "$draft" == true ]]; then
-              gh release upload "$tag" "${assets[@]}" --clobber
-              gh release edit "$tag" --draft=false --prerelease --latest=false
-            fi
-          else
-            gh release create "$tag" "${assets[@]}" --prerelease --latest=false --target "$GITHUB_SHA" \
-              --title "$version-main.$HEIGHT" --notes-file dist/release/VIRUSTOTAL.md
-          fi
-          git push origin "$GITHUB_SHA:refs/heads/published/github-main"
+          blob=$(jq -n --arg version "$version-main.$HEIGHT" --arg sha "$GITHUB_SHA" \
+            --arg published "$(date -u +%F)" --arg run "$GITHUB_RUN_ID" \
+            '{version:$version, sha:$sha, published:$published, run:$run}' | git hash-object -w --stdin)
+          tree=$(printf '100644 blob %s\tnightly.json\n' "$blob" | git mktree)
+          parents=()
+          previous=refs/remotes/origin/published/github-main
+          if git show-ref --verify --quiet "$previous"; then parents=(-p "$previous"); fi
+          commit=$(git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
+            commit-tree "$tree" "${parents[@]}" -m "Publish Nightly $GITHUB_SHA")
+          git push origin "$commit:refs/heads/published/github-main"
+          echo "Signed Nightly APKs are available in [this run's artifacts]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID#artifacts) for 30 days." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish GitHub Release
         if: github.event_name == 'push'

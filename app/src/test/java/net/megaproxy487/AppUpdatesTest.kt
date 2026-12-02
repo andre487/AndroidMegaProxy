@@ -39,18 +39,49 @@ class AppUpdatesTest {
         assertEquals("ab".repeat(32), update.sha256)
     }
 
-    @Test fun mainUpdatesRequireThePublishedCommitAndSupportChannelSwitches() {
-        val sha = "a".repeat(40)
-        val release = github("main-$sha").put("prerelease", true).put("name", "1.5.1-main.164")
-        fun check(installed: String, ref: String = sha) =
-            parseGithubUpdate(release.toString(), installed, "universal", ref)
-        assertEquals(UpdateSource.GITHUB_MAIN, check("1.5.1")!!.source)
-        assertNotNull(check("1.5.1-main.99"))
-        assertNull(check("1.5.1-main.164"))
-        assertNull(check("1.5.2"))
-        assertThrows(IllegalArgumentException::class.java) { check("1.5.1", "b".repeat(40)) }
-        release.put("prerelease", false)
-        assertThrows(IllegalArgumentException::class.java) { check("1.5.1") }
+    @Test fun nightlyUsesExactArtifactAndRejectsExpiredMissingAndInvalidMetadata() {
+        val asset = JSONObject().put("id", 142).put("name", "nightly-universal")
+            .put("expired", false).put("size_in_bytes", 123).put("digest", "sha256:" + "ab".repeat(32))
+        val json = JSONObject().put("artifacts", JSONArray().put(asset))
+        fun parse(variant: String = "universal") = parseNightlyArtifact(json.toString(), "1.5.1-main.164", variant)
+        val update = parse()
+        assertEquals(UpdateSource.GITHUB_MAIN, update.source)
+        assertEquals("https://nightly.link/andre487/AndroidMegaProxy/actions/artifacts/142.zip", update.apkUrl)
+        assertEquals("ab".repeat(32), update.sha256)
+        assertEquals(R.string.update_nightly_unavailable, assertThrows(UiException::class.java) { parse("x86") }.textId)
+        asset.put("expired", true)
+        assertThrows(UiException::class.java) { parse() }
+        asset.put("expired", false).put("digest", "invalid")
+        assertThrows(IllegalArgumentException::class.java) { parse() }
+    }
+
+    @Test fun nightlyArchiveContainsOnlyTheExpectedApk() {
+        val directory = java.nio.file.Files.createTempDirectory("nightly").toFile()
+        try {
+            val archive = directory.resolve("artifact.zip")
+            val apk = directory.resolve("result.apk")
+            fun write(vararg names: String) {
+                java.util.zip.ZipOutputStream(archive.outputStream()).use { zip ->
+                    for (name in names) {
+                        zip.putNextEntry(java.util.zip.ZipEntry(name))
+                        zip.write(byteArrayOf(1, 2, 3))
+                        zip.closeEntry()
+                    }
+                }
+            }
+            val expected = "mega-proxy-universal.apk"
+            write(expected)
+            unpackNightly(archive, apk, "universal") {}
+            assertArrayEquals(byteArrayOf(1, 2, 3), apk.readBytes())
+            for (entries in listOf(arrayOf("../$expected"), arrayOf(expected, "other.apk"), arrayOf("mega-proxy-x86.apk"))) {
+                write(*entries)
+                assertThrows(IllegalArgumentException::class.java) { unpackNightly(archive, apk, "universal") {} }
+            }
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun stableAndNightlyVersionsRemainOrdered() {
+        assertTrue(newerVersion("1.5.1-main.164", "1.5.1-main.99"))
         assertNull(parseGithubUpdate(github("v1.5.1").toString(), "1.5.1-main.164", "universal"))
         assertNotNull(parseGithubUpdate(github("v1.5.2").toString(), "1.5.1-main.164", "universal"))
     }
