@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NativeCallbackTest {
+    @Test fun missingNativeLibraryFailsOperationWithoutMaskingVmErrors() {
+        val missing = UnsatisfiedLinkError("missing library")
+        assertSame(missing, nativeResult<Unit> { throw missing }.exceptionOrNull()?.cause)
+        assertThrows(OutOfMemoryError::class.java) { nativeResult<Unit> { throw OutOfMemoryError() } }
+    }
+
     @Test fun protectorFailsClosedAndReportsExceptions() {
         val failure = SecurityException("denied")
         val failures = mutableListOf<Exception>()

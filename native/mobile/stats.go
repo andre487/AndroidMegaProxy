@@ -28,6 +28,10 @@ type counterBucket struct {
 	second int64
 	count  uint64
 }
+
+// Unix seconds can be negative on a device with an incorrect wall clock.
+func statsBucketIndex(second int64) int64 { return (second%300 + 300) % 300 }
+
 type tcpSample struct{ rttMicros, retransmits uint32 }
 
 var telemetry atomic.Pointer[connectionStats]
@@ -77,7 +81,7 @@ func (c *measuredTCPConn) sample(now time.Time) (tcpSample, bool) {
 	delta := info.retransmits - c.previous // uint32 kernel counter can wrap.
 	c.previous = info.retransmits
 	second := now.Unix()
-	bucket := &c.stats.retransmits[second%300]
+	bucket := &c.stats.retransmits[statsBucketIndex(second)]
 	if bucket.second != second {
 		*bucket = counterBucket{second: second}
 	}
@@ -127,7 +131,7 @@ func (c *measuredQUICConn) sample(now time.Time) quic.ConnectionStats {
 	}
 	c.previous = info.PacketsLost
 	second := now.Unix()
-	bucket := &c.stats.quicLosses[second%300]
+	bucket := &c.stats.quicLosses[statsBucketIndex(second)]
 	if bucket.second != second {
 		*bucket = counterBucket{second: second}
 	}

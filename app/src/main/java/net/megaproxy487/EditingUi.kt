@@ -58,6 +58,7 @@ internal fun IntegerInputField(text: String, onTextChange: (String) -> Unit, ran
     label: String, onValidValue: (Int) -> Unit, modifier: Modifier = Modifier) {
     val valid = validIntegerInput(text, range) != null
     OutlinedTextField(text, { value ->
+        if (value.length > MAX_INTEGER_DRAFT_LENGTH) return@OutlinedTextField
         onTextChange(value)
         validIntegerInput(value, range)?.let(onValidValue)
     }, label = { FieldLabel(label) }, singleLine = true, modifier = modifier.revealOnKeyboard(),

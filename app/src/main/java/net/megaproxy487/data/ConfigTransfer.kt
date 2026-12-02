@@ -136,8 +136,10 @@ object ConfigTransfer {
         })
     }.toString(2)
 
-    fun importJson(text: String, acceptSubscription: Boolean = true): PortableConfiguration {
-        val root = boundedJsonObject(text)
+    fun importJson(text: String, acceptSubscription: Boolean = true): PortableConfiguration =
+        importJson(boundedJsonObject(text), acceptSubscription)
+
+    internal fun importJson(root: JSONObject, acceptSubscription: Boolean): PortableConfiguration {
         requireUi(isSupportedSchema(root.optString("schema"))) { UiException(R.string.error_config_invalid) }
         val version = root.optInt("version", 0)
         requireUi(version in 1..SCHEMA_VERSION) { UiException(R.string.error_config_version, version) }

@@ -83,7 +83,7 @@ internal fun MtuSettingsScreen(activity: Activity, onBack: () -> Unit) {
         if (custom) {
             OutlinedTextField(
                 value = input,
-                onValueChange = { input = it },
+                onValueChange = { if (it.length <= MAX_INTEGER_DRAFT_LENGTH) input = it },
                 label = { FieldLabel(stringResource(R.string.mtu_custom_value)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,

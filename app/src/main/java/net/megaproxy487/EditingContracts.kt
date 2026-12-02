@@ -15,3 +15,6 @@ internal fun ProxyConfig.withType(selected: ProxyType): ProxyConfig {
 internal fun validIntegerInput(text: String, range: IntRange): Int? =
     text.takeIf { it.isNotEmpty() && it.all { char -> char in '0'..'9' } }
         ?.toIntOrNull()?.takeIf { it in range }
+
+// Limit numeric drafts before Compose retains them in the activity saved state.
+internal const val MAX_INTEGER_DRAFT_LENGTH = 32

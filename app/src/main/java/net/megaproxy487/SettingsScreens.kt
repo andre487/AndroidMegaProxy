@@ -76,6 +76,7 @@ import net.megaproxy487.model.TlsProfile
 import net.megaproxy487.model.SshProfile
 import net.megaproxy487.model.SshAuthMode
 import net.megaproxy487.model.FailoverMode
+import net.megaproxy487.vpn.openAndroidVpnSettings
 import net.megaproxy487.vpn.ProxyVpnService
 import net.megaproxy487.vpn.VpnRuntimeState
 import net.megaproxy487.vpn.readAlwaysOnVpnStatus
@@ -379,7 +380,7 @@ internal fun AlwaysOnSettingsScreen(activity: Activity, onBack: () -> Unit) {
             Text(stringResource(R.string.always_on_profile_reconnect), color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
         }
         SettingsButton(stringResource(R.string.open_always_on_settings)) {
-            activity.startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
+            openAndroidVpnSettings(activity)
         }
     }
 }

@@ -10,7 +10,10 @@ import org.json.JSONObject
 
 object FoxyProxyParser {
     fun parse(text: String): Result<ProxyListImportResult> = operationResult {
-        val root = boundedJsonObject(text)
+        decode(boundedJsonObject(text))
+    }
+
+    internal fun decode(root: JSONObject): ProxyListImportResult {
         requireUi(!ConfigTransfer.isSupportedSchema(root.optString("schema"))) {
             UiException(R.string.error_foxy_wrong)
         }
@@ -37,7 +40,7 @@ object FoxyProxyParser {
             if (skippedNonHttps > 0) UiException(R.string.error_foxy_no_https)
             else UiException(R.string.error_foxy_no_usable)
         }
-        ProxyListImportResult(proxies, skippedNonHttps)
+        return ProxyListImportResult(proxies, skippedNonHttps)
     }
 
     private fun parseProxy(item: JSONObject, position: Int): ImportedProxy? {
