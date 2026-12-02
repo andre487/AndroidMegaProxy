@@ -48,7 +48,7 @@ internal fun MtuSettingsScreen(activity: Activity, onBack: () -> Unit) {
         val updated = settings.copy(mtu = mtu)
         val edit = edits.settings(settings, updated)
         settings = updated
-        ConfigWrites.submit("global") {
+        ConfigWrites.submit("global-mtu") {
             edit.write { store.editGlobalSettings(it) }
             if (ProxyVpnService.isRunning) store.markPendingReconnect()
         }

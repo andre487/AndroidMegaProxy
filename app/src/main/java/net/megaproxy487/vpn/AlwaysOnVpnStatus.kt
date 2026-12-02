@@ -13,13 +13,27 @@ data class AlwaysOnVpnStatus(
 val AlwaysOnVpnStatus.hasOtherProvider: Boolean
     get() = configuredPackage != null && !enabled
 
-fun readAlwaysOnVpnStatus(context: Context): AlwaysOnVpnStatus {
+internal class LegacyAlwaysOnTracker {
+    private var inferredFromStart = false
+
+    fun refresh(context: Context, systemStart: Boolean): AlwaysOnVpnStatus {
+        val status = readAlwaysOnVpnStatus(context, systemStart || inferredFromStart)
+        // When Android exposes the provider, clearing that setting must disable Always-on.
+        inferredFromStart = status.configuredPackage == null && status.enabled
+        return status
+    }
+}
+
+fun readAlwaysOnVpnStatus(context: Context): AlwaysOnVpnStatus =
+    readAlwaysOnVpnStatus(context, ProxyVpnService.isAlwaysOnMode)
+
+private fun readAlwaysOnVpnStatus(context: Context, fallbackEnabled: Boolean): AlwaysOnVpnStatus {
     val configuredPackage = runCatching {
         Settings.Secure.getString(context.contentResolver, "always_on_vpn_app")
             ?.takeIf(String::isNotBlank)
     }.getOrNull()
     val enabled = configuredPackage?.let { it == context.packageName }
-        ?: ProxyVpnService.isAlwaysOnMode
+        ?: fallbackEnabled
     val lockdown = enabled && runCatching {
         Settings.Secure.getInt(context.contentResolver, "always_on_vpn_lockdown", 0) == 1
     }.getOrDefault(ProxyVpnService.isLockdownMode)

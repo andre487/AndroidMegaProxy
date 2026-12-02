@@ -214,9 +214,7 @@ jobs:
         run: |
           assets=(dist/release/*.apk dist/release/SHA256SUMS dist/release/VIRUSTOTAL.md dist/release/VIRUSTOTAL.json)
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" \
-              --repo "$GITHUB_REPOSITORY" \
-              --clobber
+            scripts/resume-release-upload.sh "$GITHUB_REF_NAME" "${assets[@]}"
           else
             notes="$RUNNER_TEMP/release-notes.md"
             committed_notes="release-notes/${GITHUB_REF_NAME#v}.md"

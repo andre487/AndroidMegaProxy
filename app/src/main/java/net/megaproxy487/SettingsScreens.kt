@@ -281,7 +281,7 @@ internal fun FailoverSettingsScreen(activity: Activity, onBack: () -> Unit) {
         val updated = settings.copy(failoverMode = mode, failoverProfileIds = ids)
         val edit = edits.settings(settings, updated)
         settings = updated
-        ConfigWrites.submit("global") { edit.write { store.editGlobalSettings(it) } }
+        ConfigWrites.submit("global-failover") { edit.write { store.editGlobalSettings(it) } }
     }
     SettingsScaffold(onBack, stringResource(R.string.failover)) {
         ExposedDropdownMenuBox(expanded, { expanded = it }) {
@@ -407,7 +407,7 @@ internal fun TlsFingerprintScreen(activity: Activity, onBack: () -> Unit) {
     fun saveSettings(updated: net.megaproxy487.model.GlobalConnectionSettings) {
         val edit = edits.settings(settings, updated)
         settings = updated
-        ConfigWrites.submit("global") {
+        ConfigWrites.submit("global-fingerprint") {
             edit.write { store.editGlobalSettings(it) }
             if (ProxyVpnService.isRunning) store.markPendingReconnect()
         }

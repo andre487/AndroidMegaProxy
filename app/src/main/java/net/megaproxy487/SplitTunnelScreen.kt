@@ -87,7 +87,7 @@ internal fun SplitTunnelScreen(activity: Activity, onBack: () -> Unit) {
         val affectsActiveRouting = !(settings.routeAllApps && updated.routeAllApps && selectedPackagesOnly)
         val edit = edits.settings(settings, updated)
         settings = updated
-        ConfigWrites.submit("global") {
+        ConfigWrites.submit("global-split-tunnel") {
             edit.write { store.editGlobalSettings(it) }
             if (ProxyVpnService.isRunning && affectsActiveRouting) store.markPendingReconnect()
         }

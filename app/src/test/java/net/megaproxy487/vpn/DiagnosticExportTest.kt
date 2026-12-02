@@ -16,6 +16,20 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class DiagnosticExportTest {
+    @Test fun floodedQueuePreservesClearAndTheOrderOfAcceptedEntries() {
+        val tasks = ArrayDeque<Runnable>()
+        val queue = DiagnosticLogQueue({ tasks.addLast(it) }, 2)
+        val entries = mutableListOf<Int>()
+        queue.append { entries += -1 }
+        queue.control { entries.clear() }
+        repeat(10) { index -> queue.append { entries += index } }
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        assertEquals(listOf(0), entries)
+        queue.append { entries += 10 }
+        tasks.removeFirst().run()
+        assertEquals(listOf(0, 10), entries)
+    }
+
     @Test fun stalledDestinationDoesNotBlockCrashWritesOrIncludeLaterEntries() {
         val app = RuntimeEnvironment.getApplication()
         PersistentDiagnosticLog.initialize(app, 3)

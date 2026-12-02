@@ -158,6 +158,10 @@ same recovery procedure. Starting preparation again never silently adopts or
 replaces an existing branch. After a tag-build failure, rerun that build instead
 of moving the tag. Automated external F-Droid submissions are not part of this flow.
 
+On an existing GitHub Release, the tag build verifies the SHA-256
+of each existing asset before uploading missing files. A missing or mismatched
+digest stops publication and identifies the asset to investigate.
+
 Manual preparation uses `uv run manage.py release prepare --version 0.1.2`
 from a clean current-main checkout, with the same API/token/model configuration.
 

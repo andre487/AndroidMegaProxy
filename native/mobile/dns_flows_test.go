@@ -231,8 +231,17 @@ func TestDNSCompletedFlowsAreEvictedWithoutDiscardingQueuedReplies(t *testing.T)
 		packet.Close()
 		t.Fatal("queued responses were evicted")
 	}
-	if _, _, err := packets[0].ReadFrom(make([]byte, 512)); err != nil {
-		t.Fatal(err)
+	// Overflow the first queue by one reply, then consume all queued replies.
+	capacity := cap(packets[0].(*dnsFlow).replies)
+	for i := 0; i < capacity; i++ {
+		if _, err := packets[0].WriteTo(query, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < capacity; i++ {
+		if _, _, err := packets[0].ReadFrom(make([]byte, 512)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	replacement, err := d.DialUDP(&M.Metadata{Network: M.UDP, DstPort: 53})
 	if err != nil {
