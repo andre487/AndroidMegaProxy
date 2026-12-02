@@ -26,10 +26,11 @@ internal fun UpdateAvailableDialog(activity: Activity, openRequest: Int, onOpen:
     val lifecycle = LocalLifecycleOwner.current
     val preferences = remember { UpdatePreferences(activity) }
     var update by remember { mutableStateOf<AppUpdate?>(null) }
+    var openedUpdate by remember { mutableStateOf<String?>(null) }
     var openFailed by remember { mutableStateOf(false) }
     DisposableEffect(lifecycle, openRequest) {
         fun refresh(suppress: Boolean = false) {
-            update = if (suppress) null else preferences.pending()
+            update = if (suppress) null else preferences.pending()?.takeUnless { UpdatePreferences.key(it) == openedUpdate }
             openFailed = false
         }
         val observer = LifecycleEventObserver { _, event ->
@@ -50,8 +51,9 @@ internal fun UpdateAvailableDialog(activity: Activity, openRequest: Int, onOpen:
         title = { DialogTitle(stringResource(R.string.update_available, candidate.version)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                val label = stringResource(if (candidate.source == UpdateSource.FDROID) R.string.update_fdroid else R.string.update_github)
+                val label = stringResource(candidate.source.label)
                 Text(stringResource(R.string.update_notification_text, label))
+                UpdateChangelogButton(activity, candidate) { openFailed = true }
                 if (openFailed) Text(stringResource(R.string.update_open_error))
                 TextButton(onClick = ::later) { Text(stringResource(R.string.update_remind_later)) }
                 TextButton(onClick = {
@@ -69,10 +71,22 @@ internal fun UpdateAvailableDialog(activity: Activity, openRequest: Int, onOpen:
                         later()
                     } catch (_: Exception) { openFailed = true }
                 } else {
-                    later()
+                    openedUpdate = UpdatePreferences.key(candidate)
+                    update = null
                     onOpen()
                 }
             }) { Text(stringResource(if (candidate.source == UpdateSource.FDROID) R.string.update_in_fdroid else R.string.update_notification_open)) }
         },
     )
+}
+
+@Composable
+internal fun UpdateChangelogButton(activity: Activity, update: AppUpdate, onError: () -> Unit) {
+    val url = update.changelogUrl ?: return
+    TextButton(onClick = {
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: android.content.ActivityNotFoundException) { onError() }
+        catch (_: SecurityException) { onError() }
+    }) { Text(stringResource(R.string.update_changelog)) }
 }

@@ -29,7 +29,7 @@ bypass signature checks.
 
 Android schedules a network-only check about once per day, including after device restarts.
 Battery restrictions, Doze, no network, force-stop, or disabled background work can delay checks;
-these are not exact alarms. Nothing is downloaded except release metadata during a check.
+these are not exact alarms. A check fetches release metadata. An eligible update can then start an opted-in download.
 If the source is unknown, choose it in settings before automatic checks can start.
 
 The update screen shows the time, source, and result of the latest background attempt, including
@@ -50,10 +50,9 @@ A new version produces a notification, subject to Android's notification permiss
 **App updates** notification channel. On Android 13 or newer, allow notifications when prompted,
 or use the notification permission button on the update screen.
 
-The notification offers:
+Tap the notification to open the update screen and check again. Its actions include:
 
-- **Update**: open the update screen and check the selected source again. F-Droid updates open
-  the package web link in a compatible client or browser; GitHub updates require explicit download consent.
+- **View changelog** opens the release notes for the announced stable version or the English changelog for that exact Nightly build. The same link is available in the in-app update dialog and on the update screen before download or installation.
 - **Skip this version**: suppress automatic notifications for this version in this source.
   Later versions can still notify. Manual checks still show a skipped update.
 - **Disable auto-checks**: stop scheduled checks, remove the notification and suppress the automatic
@@ -76,13 +75,20 @@ an up-to-date result. Network/API failures never silently switch the source to G
 
 ## GitHub
 
-MegaProxy checks the latest stable GitHub Release and preserves the installed APK variant:
+Under **GitHub update channel**, **Stable** (default) tracks stable releases. Choose **Nightly** to receive development builds. Both channels update the installed app in place and retain profiles. Switching back to Stable waits for a newer stable version. Choosing F-Droid hides the GitHub channel setting.
+
+Read the [latest English Nightly changelog](https://github.com/andre487/AndroidMegaProxy/blob/published/github-nightly/CHANGELOG.md) or open the summary of a particular build in GitHub Actions.
+
+Nightly APKs are retained as Actions artifacts for 30 days. After manual or channel-wide download consent, nightly.link directs the app to the archive. MegaProxy verifies its SHA-256 against GitHub before opening it. An expired or deleted build is shown as unavailable until another build is published.
+
+**Automatically install updates for this channel** is off by default and saved separately for Stable and Nightly. Enable daily checks, choose the channel, then turn on the switch. If Android opens the install permission screen, allow MegaProxy to install apps and return. Declining keeps the switch off. When the VPN is disconnected, a background check can download and verify the APK and submit it to Android. Android 8–11 requires confirmation. On Android 12 and later, installation may finish automatically. When Android requires confirmation, tap the notification or update manually from Settings if notifications are blocked. Disable the switch to return to manual installation. Swiping away the installation confirmation postpones that version for a week. With notifications blocked, Android 8–11 skips the automatic download. Android 12 and later can try silent installation once for each new version. If confirmation is required, open App updates to continue manually or enable notifications. On Android 12 and later, you can also enable this option in the manual APK download dialog. Checking the box and confirming the download enables daily checks for future updates once install access is granted.
+
+Both GitHub channels preserve the installed APK variant:
 `universal`, `arm64-v8a`, `armeabi-v7a`, `x86`, or `x86_64`. The variant is recorded at build time;
 it is not inferred from the phone's CPU. If that release lacks the matching APK, the check fails
 instead of silently choosing another variant. Existing version codes are unchanged.
 
-1. Choose **Download from GitHub** and read the consent dialog. It explains that this source
-   bypasses F-Droid's checks. Canceling downloads nothing and leaves the installed app unchanged.
+1. Choose **Download** and review the selected channel and its verification steps. Canceling downloads nothing and leaves the installed app unchanged.
 2. After confirmation, MegaProxy downloads the selected release asset over HTTPS into private
    cache. It checks size and SHA-256 against GitHub's asset metadata, package ID, release version,
    a higher version code with the same variant offset, and signing certificates matching the
@@ -111,7 +117,8 @@ are not sent. Providers see the request and its source IP under their own privac
 
 - F-Droid metadata: `https://f-droid.org/api/v1/packages/net.megaproxy487`.
 - GitHub metadata: `https://api.github.com/repos/andre487/AndroidMegaProxy/releases/latest`.
-- Consented APK downloads: the matching version-specific asset under
+- GitHub Nightly metadata: the `published/github-nightly` branch reference, the index at `contents/nightly.json?ref=<index commit SHA>` and the corresponding run’s Actions artifact metadata via the same API.
+- Consented stable APK downloads: the matching version-specific asset under
   `https://github.com/andre487/AndroidMegaProxy/releases/download/`, with HTTPS redirects to GitHub's
   release asset CDN (`release-assets.githubusercontent.com`).
 

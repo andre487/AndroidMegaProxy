@@ -11,6 +11,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.CancellationException
@@ -38,7 +39,19 @@ internal class UpdatePreferences(private val context: Context) {
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
     var automatic: Boolean
         get() = prefs.getBoolean("automatic", true)
-        set(value) { prefs.edit().putBoolean("automatic", value).apply() }
+        set(value) = synchronized(automaticInstallLock) {
+            prefs.edit().putBoolean("automatic", value).apply()
+            if (!value) cancelAutomaticInstall(context)
+        }
+
+    fun autoInstall(source: UpdateSource): Boolean =
+        source != UpdateSource.FDROID && prefs.getBoolean("auto_install_${source.name}", false)
+
+    fun setAutoInstall(source: UpdateSource, enabled: Boolean): Unit = synchronized(automaticInstallLock) {
+        if (source == UpdateSource.FDROID) return
+        prefs.edit().putBoolean("auto_install_${source.name}", enabled).apply()
+        if (!enabled && AppUpdates(context).source() == source) cancelAutomaticInstall(context)
+    }
 
     val lastBackgroundTime: Long get() = prefs.getLong("background_at", 0)
     val lastBackgroundResult: String? get() = prefs.getString("background_result", null)
@@ -56,23 +69,59 @@ internal class UpdatePreferences(private val context: Context) {
     fun detected(source: UpdateSource, update: AppUpdate?) {
         if (AppUpdates(context).source() != source) return
         prefs.edit().apply {
+            putString("detected_index_sha", update?.nightlyIndexSha)
             if (update == null) { remove("detected_source"); remove("detected_version") }
             else { putString("detected_source", source.name); putString("detected_version", update.version) }
         }.apply()
     }
 
+    fun nightlyUnavailable() {
+        if (AppUpdates(context).source() != UpdateSource.GITHUB_NIGHTLY) return
+        detected(UpdateSource.GITHUB_NIGHTLY, null)
+        UpdateNotifications.cancel(context)
+    }
+
     fun pending(now: Long = System.currentTimeMillis()): AppUpdate? {
         if (!automatic) return null
-        val source = UpdateSource.entries.firstOrNull { it.name == prefs.getString("detected_source", null) } ?: return null
+        val source = UpdateSource.fromStored(prefs.getString("detected_source", null)) ?: return null
         val version = prefs.getString("detected_version", null) ?: return null
-        val update = AppUpdate(source, version)
+        val update = AppUpdate(source, version, nightlyIndexSha = prefs.getString("detected_index_sha", null))
         if (AppUpdates(context).source() != source || !runCatching { newerVersion(version, BuildConfig.VERSION_NAME) }.getOrDefault(false)) return null
         if (key(update) in prefs.getStringSet("skipped_versions", emptySet()).orEmpty()) return null
         if (key(update) == prefs.getString("dialog_key", null) && now < prefs.getLong("dialog_after", 0)) return null
         return update
     }
 
-    fun remindLater(update: AppUpdate, now: Long = System.currentTimeMillis()) {
+    fun signatureRejected(update: AppUpdate): Boolean =
+        update.sha256 != null && prefs.getString("rejected_digest_${update.source.name}", null) == update.sha256
+
+    fun rejectSignature(update: AppUpdate) {
+        prefs.edit().putString("rejected_digest_${update.source.name}", update.sha256).apply()
+    }
+
+    fun needsInstallConfirmation(update: AppUpdate) =
+        prefs.getString("confirm_version_${update.source.name}", null) == update.version
+
+    fun awaitingConfirmation(update: AppUpdate, sessionId: Int) {
+        prefs.edit().putString("confirm_version_${update.source.name}", update.version)
+            .putInt("confirm_session", sessionId).apply()
+    }
+
+    fun awaitingSession(update: AppUpdate, sessionId: Int) =
+        needsInstallConfirmation(update) && sessionId == prefs.getInt("confirm_session", -1)
+
+    fun dismissConfirmation(update: AppUpdate, sessionId: Int) {
+        if (!awaitingSession(update, sessionId)) return
+        snooze(update, System.currentTimeMillis())
+        prefs.edit().remove("confirm_session").apply()
+    }
+
+    fun remindLater(update: AppUpdate, now: Long = System.currentTimeMillis()): Unit = synchronized(automaticInstallLock) {
+        snooze(update, now)
+        if (autoInstall(update.source)) cancelAutomaticInstall(context)
+    }
+
+    private fun snooze(update: AppUpdate, now: Long) {
         prefs.edit().putString("dialog_key", key(update)).putLong("dialog_after", now + UPDATE_REMINDER_INTERVAL)
             .putString("notified", key(update)).putLong("notified_at", now).apply()
     }
@@ -84,9 +133,11 @@ internal class UpdatePreferences(private val context: Context) {
         prefs.edit().putString("notified", key(update)).putLong("notified_at", now).apply()
     }
 
-    fun skip(key: String) {
+    fun skip(key: String): Unit = synchronized(automaticInstallLock) {
         val skipped = prefs.getStringSet("skipped_versions", emptySet()).orEmpty() + key
         prefs.edit().putStringSet("skipped_versions", skipped).apply()
+        val source = AppUpdates(context).source() ?: return
+        if (autoInstall(source) && key == "${source.name}:${prefs.getString("detected_version", null)}") cancelAutomaticInstall(context)
     }
 
     companion object { fun key(update: AppUpdate) = "${update.source.name}:${update.version}" }
@@ -129,14 +180,20 @@ internal object UpdateNotifications {
         fun action(action: String) = PendingIntent.getBroadcast(context, UPDATE_NOTIFICATION_ID,
             Intent(context, UpdateActionReceiver::class.java).setAction(action)
                 .putExtra("version_key", UpdatePreferences.key(update)), flags)
-        val source = context.uiText(if (update.source == UpdateSource.FDROID) R.string.update_fdroid else R.string.update_github)
+        val source = context.uiText(update.source.label)
         val notification = NotificationCompat.Builder(context, UPDATE_NOTIFICATION_CHANNEL)
             .setSmallIcon(R.drawable.ic_vpn_notification)
             .setContentTitle(context.uiText(R.string.update_available, update.version))
             .setContentText(context.uiText(R.string.update_notification_text, source))
             .setStyle(NotificationCompat.BigTextStyle().bigText(context.uiText(R.string.update_notification_text, source)))
             .setContentIntent(open).setAutoCancel(true)
-            .addAction(0, context.uiText(R.string.update_notification_open), open)
+            .apply {
+                val url = update.changelogUrl
+                if (url != null) {
+                    val notes = PendingIntent.getActivity(context, UPDATE_NOTIFICATION_ID, Intent(Intent.ACTION_VIEW, Uri.parse(url)), flags)
+                    addAction(0, context.uiText(R.string.update_changelog), notes)
+                } else addAction(0, context.uiText(R.string.update_notification_open), open)
+            }
             .addAction(0, context.uiText(R.string.update_skip), action(SKIP_UPDATE_ACTION))
             .addAction(0, context.uiText(R.string.update_disable), action(DISABLE_UPDATES_ACTION))
             .build()
@@ -202,14 +259,24 @@ internal suspend fun runBackgroundUpdateCheck(
         val update = check(source)
         prefs.detected(source, update)
         prefs.backgroundFinished(if (update == null) "current" else "available")
-        if (update != null) UpdateNotifications.show(context, update)
+        if (update != null) {
+            if (!submitAutomaticUpdate(context, update)) UpdateNotifications.show(context, update)
+        }
         else if (AppUpdates(context).source() == source) UpdateNotifications.cancel(context)
     } catch (cancelled: CancellationException) {
         prefs.backgroundFinished("interrupted")
         throw cancelled
     } catch (error: Exception) {
         retry = error is java.io.IOException
-        prefs.backgroundFinished(if (retry) "network_error" else "error")
+        if (error is UiException && error.textId == R.string.update_nightly_unavailable) {
+            prefs.nightlyUnavailable()
+            prefs.backgroundFinished("nightly_unavailable")
+        } else prefs.backgroundFinished(when ((error as? UiException)?.textId) {
+            R.string.update_signature_error -> "signature_error"
+            R.string.update_file_error -> "file_error"
+            R.string.update_incompatible -> "incompatible"
+            else -> if (retry) "network_error" else "error"
+        })
     }
     return retry && prefs.automatic && AppUpdates(context).source() == source
 }

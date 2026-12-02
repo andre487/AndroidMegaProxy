@@ -90,7 +90,7 @@ comes from CI. Use extra phones/APIs only for platform-specific changes or a rep
 | Storage/subscriptions/import/export | Upgrade or changed-format migration, omitted versus empty secrets, cancelled/failed transfer without truncation, fresh subscription versus editor changes, process death/Keystore failure where affected. Preserve malformed/unreadable data; recovery is explicit. Never store credentials in saved-state bundles. |
 | Test / Speed / VPN visibility | Test exit IP/country and independent UDP outcomes with accessible labels; copy IP. Speed on underlying/VPN routes: partial table/progress, flag/code, HTTP and TLS lines, download/upload and log. Use 10 MB for smoke, h3→h2→h1 fallback only where permitted; Back cancels, Home continues. RTT here is median TTFB of three requests, not passive proxy RTT. ProxyCheck daily-limit/failure/cache states use deterministic fixtures, no live quota consumption in unit tests. |
 | UI/accessibility | Changed screens in EN/RU at 320 dp and 1280 dp, including 200% fonts; readable banner actions, correct switches versus multi-select checkboxes, TalkBack status labels, copy/select and working links. Full theme/orientation/device permutations only for a relevant defect. |
-| Updates/releases | Affected source selection/consent/signature/ABI/version checks, download cancellation and installer result; use fixtures for malformed metadata/APKs. Verify tag/merge tree, signed APK hashes and completed VirusTotal reports when publishing. F-Droid recipe/reproducibility checks apply when that recipe/release changes. |
+| Updates/releases | Exercise Stable → Nightly → next newer Stable on the same ABI with profiles intact. Check that F-Droid hides the GitHub channel selector. Verify affected consent/signature/ABI/version checks, download cancellation and installer result; use fixtures for malformed metadata/APKs. Verify tag/merge tree, signed APK hashes and completed VirusTotal reports when publishing. F-Droid recipe/reproducibility checks apply when that recipe/release changes. |
 
 For changes to startup or transfer cancellation, exercise these failure cases on a disposable device:
 
@@ -164,3 +164,14 @@ separate-UID bypass test; use a controlled excluded helper app for manual attack
 On API 35 the device suite also checks a separate package with no launcher activity.
 Its UID must reach the private echo origin when selected under Standard and Strict,
 and lose access when excluded while the VPN remains connected.
+
+### GitHub automatic installation
+
+For GitHub automatic installation, test Stable and Nightly independently with a newer APK signed
+by the installed key. Selecting a channel must leave install access untouched. Toggle the option,
+deny access, then enable it again and grant access. Run the scheduled check with the VPN disconnected.
+On API 26 confirm through the notification. On API 35 verify the installed version after completion
+or system confirmation. Repeat with the VPN connected, with consent disabled, and with F-Droid
+selected. None of those checks should submit an APK.
+
+Dismiss the install confirmation and verify that the same version can be offered again after a week. With update notifications blocked, API 26 must skip the download. On API 35, if Android requires confirmation, verify that further checks do not download the same APK until notifications are enabled.

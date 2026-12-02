@@ -86,14 +86,17 @@ verify_release_apk() {
     fi
 }
 
-verify_release_version_code() {
+verify_release_version() {
     local apk="$1"
     local expected_version_code="$2"
-    local actual_version_code
-    actual_version_code="$(
-        "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" \
-            | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p"
-    )"
+    local badging actual_version_code actual_version_name
+    badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk")"
+    actual_version_name="$(sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" <<< "$badging")"
+    if [[ "$actual_version_name" != "$version_name" ]]; then
+        echo "Unexpected versionName for $apk: expected $version_name, got $actual_version_name" >&2
+        exit 1
+    fi
+    actual_version_code="$(sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p" <<< "$badging")"
     if [[ "$actual_version_code" != "$expected_version_code" ]]; then
         echo "Unexpected versionCode for $apk: expected $expected_version_code, got $actual_version_code" >&2
         exit 1
@@ -157,6 +160,13 @@ targets=(
     "x86:3"
     "universal:0"
 )
+nightly_args=()
+if [[ -n "${MEGAPROXY_NIGHTLY_HEIGHT:-}" ]]; then
+    [[ "$MEGAPROXY_NIGHTLY_HEIGHT" =~ ^[1-9][0-9]*$ ]]
+    nightly_args+=("-PmegaproxyNightlyHeight=$MEGAPROXY_NIGHTLY_HEIGHT")
+    version_name="$version_name-n$MEGAPROXY_NIGHTLY_HEIGHT"
+    version_code_base=$((MEGAPROXY_NIGHTLY_HEIGHT * 2 + 1))
+fi
 for target in "${targets[@]}"; do
     android_abi="${target%%:*}"
     version_code="$((version_code_base * 1000 + ${target##*:}))"
@@ -166,7 +176,7 @@ for target in "${targets[@]}"; do
     (
         cd "$project_dir"
         # Incremental Kotlin compilation across ABIs can change Compose bytecode compared to a clean F-Droid build.
-        ./gradlew assembleRelease -Pkotlin.incremental=false -PmegaproxyVersionVariant="$android_abi"
+        ./gradlew assembleRelease -Pkotlin.incremental=false -PmegaproxyVersionVariant="$android_abi" "${nightly_args[@]}"
     )
     built_apk="$project_dir/app/build/outputs/apk/release/app-release.apk"
     if [[ ! -f "$built_apk" ]]; then
@@ -176,7 +186,7 @@ for target in "${targets[@]}"; do
     cp "$built_apk" "$output_apk"
 
     verify_release_apk "$output_apk"
-    verify_release_version_code "$output_apk" "$version_code"
+    verify_release_version "$output_apk" "$version_code"
 done
 
 (

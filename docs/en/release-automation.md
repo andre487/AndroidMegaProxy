@@ -15,7 +15,7 @@ In repository **Settings → Secrets and variables → Actions**, configure:
 
 | Kind | Name | Value |
 | --- | --- | --- |
-| Secret | `OPENAI_API_KEY` | OpenAI API key, used only for generating EN/RU GitHub and F-Droid notes. |
+| Secret | `OPENAI_API_KEY` | OpenAI API key, used for stable release notes and English technical Nightly summaries. |
 | Variable / Secret | `OPENAI_RELEASE_MODEL` | A model available to your API project that supports Responses API Structured Outputs, for example `gpt-6.1-sol`. Variables take priority over Secrets if both are set. No implicit model fallback. |
 | Secret | `RELEASE_BOT_TOKEN` | Fine-grained PAT limited to this repository: Contents read/write, Workflows read/write, Pull requests read/write, Actions read. |
 
@@ -92,7 +92,7 @@ allows PR CI and the tag-triggered release build to run normally.
    credentials or generated text, including before output validation failures.
    JSON validation and intermediate summaries do not establish factual completeness or correctness;
    review the notes in the PR.
-4. Create `release/vX.Y.Z`. Set `versionName` and increment `versionCodeBase` by one
+4. Create `release/vX.Y.Z`. Set `versionName` and set `versionCodeBase` to twice the expected first-parent commit count after merge (at least one above the previous base)
    in `app/build.gradle.kts`. Keep `base * 1000 + ABI offset` unchanged for F-Droid
    and variant-preserving updates. For example base 14 → 15 produces universal
    `15000`, arm `15001`, arm64 `15002`, x86 `15003`, x86_64 `15004`.
@@ -175,3 +175,11 @@ Set `OPENAI_API_KEY` and `OPENAI_RELEASE_MODEL` in the environment first. The ex
 `ref` keeps later commits out of the preview; both GitHub and F-Droid notes print to stdout.
 Automatic baseline selection requires `GITHUB_REPOSITORY=owner/repo` and authenticated `gh`.
 Use `--previous v1.1.1` only to override that selection explicitly.
+
+## Nightly builds
+
+At 03:17 UTC the release workflow compares the scheduled main commit with the last published commit on `published/github-nightly`. An unchanged SHA skips the signing job. The candidate must also have a completed, successful push run of ci.yml on main for that exact SHA. The workflow checks this before building and again before publishing the index. A missing, pending, or failed run leaves the previous index in place. The next daily run picks up changes after a failure or a missed schedule. After a successful scan, upload one ZIP artifact per ABI with 30-day retention. Once all uploads succeed, publish the run ID, version, UTC date and built SHA in `nightly.json` on the index branch. Allow the workflow token to create and fast-forward this branch. Nightlies create no tags or GitHub Releases.
+
+For first-parent height H the Nightly build is named `X.Y.Z-nH` and uses base `2H + 1`. A subsequent stable release uses the next merge height and keeps the ABI offsets. Both channels share the package ID and release signing certificate.
+
+The Actions run summary and `CHANGELOG.md` on the index branch contain English technical notes. The baseline is the last published Nightly SHA, or the nearest stable tag on first-parent history for the first build. Each entry links the main commit and its merged PR when available. The existing release model summarizes the commit message, PR title, changed files and first-parent diff in one sentence. Changelog generation runs before signing. A failed generation leaves the published index at the previous build.

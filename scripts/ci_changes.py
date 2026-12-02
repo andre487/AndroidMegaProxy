@@ -41,7 +41,11 @@ def classify(paths):
                 selected.add("android")
         elif path == "scripts/android_device_tests.py":
             selected.update(("python", "emulator26", "emulator35"))
-        elif path.endswith(".py"):
+        elif path in (
+            "scripts/nightly-ci-ready.sh",
+            "scripts/plan-nightly.sh",
+            "scripts/publish-nightly-index.sh",
+        ) or path.endswith(".py"):
             selected.add("python")
         elif (
             path.startswith(("app/", "gradle/"))

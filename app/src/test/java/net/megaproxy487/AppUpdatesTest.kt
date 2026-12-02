@@ -19,6 +19,21 @@ class AppUpdatesTest {
         }
     }
 
+    @Test fun requestsAndRedirectsStayWithinTheSelectedChannel() {
+        val hosts = setOf("f-droid.org", "api.github.com", "github.com", "release-assets.githubusercontent.com",
+            "nightly.link", "productionresultssa9.blob.core.windows.net", "github.com.example.com")
+        for (source in UpdateSource.entries) {
+            val metadataHost = if (source == UpdateSource.FDROID) "f-droid.org" else "api.github.com"
+            assertEquals(setOf(metadataHost), hosts.filter { updateHostAllowed(source, false, it) }.toSet())
+            val downloadHosts = when (source) {
+                UpdateSource.FDROID -> emptySet()
+                UpdateSource.GITHUB -> setOf("github.com", "release-assets.githubusercontent.com")
+                UpdateSource.GITHUB_NIGHTLY -> setOf("nightly.link", "productionresultssa9.blob.core.windows.net")
+            }
+            assertEquals(downloadHosts, hosts.filter { updateHostAllowed(source, true, it) }.toSet())
+        }
+    }
+
     private fun github(tag: String = "v0.1.2"): JSONObject = JSONObject().apply {
         put("tag_name", tag); put("draft", false); put("prerelease", false)
         put("assets", JSONArray().put(JSONObject().apply {
@@ -37,6 +52,91 @@ class AppUpdatesTest {
         assertEquals(UpdateSource.GITHUB, update.source)
         assertEquals(123L, update.size)
         assertEquals("ab".repeat(32), update.sha256)
+    }
+
+    @Test fun nightlyUsesExactArtifactAndRejectsExpiredMissingAndInvalidMetadata() {
+        val asset = JSONObject().put("id", 142).put("name", "nightly-universal")
+            .put("expired", false).put("size_in_bytes", 123).put("digest", "sha256:" + "ab".repeat(32))
+        val json = JSONObject().put("artifacts", JSONArray().put(asset))
+        fun parse(variant: String = "universal") = parseNightlyArtifact(json.toString(), "1.5.1-n164", variant)
+        val update = parse()
+        assertEquals(UpdateSource.GITHUB_NIGHTLY, update.source)
+        assertEquals("https://nightly.link/andre487/AndroidMegaProxy/actions/artifacts/142.zip", update.apkUrl)
+        assertEquals("ab".repeat(32), update.sha256)
+        assertEquals(R.string.update_nightly_unavailable, assertThrows(UiException::class.java) { parse("x86") }.textId)
+        asset.put("expired", true)
+        assertThrows(UiException::class.java) { parse() }
+        asset.put("expired", false).put("digest", "invalid")
+        assertThrows(IllegalArgumentException::class.java) { parse() }
+    }
+
+    @Test fun corruptedDownloadIsDiscardedBeforeApkVerification() {
+        val directory = java.nio.file.Files.createTempDirectory("verified-update").toFile()
+        try {
+            val original = "abc".toByteArray()
+            val update = AppUpdate(UpdateSource.GITHUB, "1.5.2", size = original.size.toLong(),
+                sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+            val error = assertThrows(UiException::class.java) {
+                storeVerifiedUpdate(directory, update, "abd".byteInputStream(),
+                    { _, _ -> fail("Corrupt bytes reached APK verification") }) {}
+            }
+            assertEquals(R.string.update_file_error, error.textId)
+            assertTrue(directory.listFiles()!!.isEmpty())
+            var verified = false
+            val apk = storeVerifiedUpdate(directory, update, original.inputStream(), { file, version ->
+                assertArrayEquals(original, file.readBytes())
+                assertEquals(update.version, version)
+                verified = true
+            }) {}
+            assertTrue(verified)
+            assertArrayEquals(original, apk.readBytes())
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun nightlyArchiveContainsOnlyTheExpectedApk() {
+        val directory = java.nio.file.Files.createTempDirectory("nightly").toFile()
+        try {
+            val archive = directory.resolve("artifact.zip")
+            val apk = directory.resolve("result.apk")
+            fun write(vararg names: String) {
+                java.util.zip.ZipOutputStream(archive.outputStream()).use { zip ->
+                    for (name in names) {
+                        zip.putNextEntry(java.util.zip.ZipEntry(name))
+                        zip.write(byteArrayOf(1, 2, 3))
+                        zip.closeEntry()
+                    }
+                }
+            }
+            val expected = "mega-proxy-universal.apk"
+            write(expected)
+            unpackNightly(archive, apk, "universal") {}
+            assertArrayEquals(byteArrayOf(1, 2, 3), apk.readBytes())
+            for (entries in listOf(arrayOf("../$expected"), arrayOf(expected, "other.apk"), arrayOf("mega-proxy-x86.apk"))) {
+                write(*entries)
+                assertThrows(IllegalArgumentException::class.java) { unpackNightly(archive, apk, "universal") {} }
+            }
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun changelogIsScopedToTheAnnouncedVersionOrIndexCommit() {
+        val root = "https://github.com/andre487/AndroidMegaProxy"
+        for (source in listOf(UpdateSource.FDROID, UpdateSource.GITHUB)) {
+            assertEquals("$root/releases/tag/v1.5.2", AppUpdate(source, "1.5.2").changelogUrl)
+            assertNull(AppUpdate(source, "../latest").changelogUrl)
+        }
+        val old = AppUpdate(UpdateSource.GITHUB_NIGHTLY, "1.5.2-n42")
+        assertNull(old.changelogUrl)
+        assertNull(old.copy(nightlyIndexSha = "main").changelogUrl)
+        val sha = "b".repeat(40)
+        assertEquals("$root/blob/$sha/CHANGELOG.md", old.copy(nightlyIndexSha = sha).changelogUrl)
+    }
+
+    @Test fun stableAndNightlyVersionsRemainOrdered() {
+        assertTrue(newerVersion("1.5.1-n164", "1.5.1-n99"))
+        assertTrue(newerVersion("1.5.1-n164", "1.5.1"))
+        assertFalse(newerVersion("1.5.1-n164", "1.5.1-n164"))
+        assertNull(parseGithubUpdate(github("v1.5.1").toString(), "1.5.1-n164", "universal"))
+        assertNotNull(parseGithubUpdate(github("v1.5.2").toString(), "1.5.1-n164", "universal"))
     }
 
     @Test fun githubRejectsUnsafeOrIncompleteAssetsAndPrereleases() {
@@ -70,12 +170,12 @@ class AppUpdatesTest {
             pkg, version, code, signatures, "net.megaproxy487", 14004, setOf("release"), "0.1.2")
         verify()
         assertThrows(IllegalArgumentException::class.java) { verify(code = 15000) }
-        assertThrows(IllegalArgumentException::class.java) { verify(pkg = "other") }
+        assertEquals(R.string.update_incompatible, assertThrows(UiException::class.java) { verify(pkg = "other") }.textId)
         assertThrows(IllegalArgumentException::class.java) { verify(version = "0.1.1") }
         assertThrows(IllegalArgumentException::class.java) { verify(code = 14000) }
         assertThrows(IllegalArgumentException::class.java) { verify(code = 14004) }
-        assertThrows(IllegalArgumentException::class.java) { verify(signatures = setOf("debug")) }
-        assertThrows(IllegalArgumentException::class.java) { verify(signatures = emptySet()) }
+        assertEquals(R.string.update_signature_error, assertThrows(UiException::class.java) { verify(signatures = setOf("debug")) }.textId)
+        assertEquals(R.string.update_file_error, assertThrows(UiException::class.java) { verify(signatures = emptySet()) }.textId)
         assertThrows(IllegalArgumentException::class.java) { verify(signatures = setOf("release", "other")) }
     }
 

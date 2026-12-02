@@ -1,6 +1,8 @@
 name: Release Android artifacts
 
 on:
+  schedule:
+    - cron: "17 3 * * *"
   push:
     tags:
       - "v*"
@@ -13,12 +15,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      height: ${{ steps.plan.outputs.height }}
+      previous: ${{ steps.plan.outputs.previous }}
+    steps:
+      - uses: actions/checkout@v6
+        if: github.event_name == 'schedule'
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            bash scripts/plan-nightly.sh
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
   release:
+    needs: plan
+    if: needs.plan.outputs.build == 'true' && (github.event_name != 'schedule' || github.run_attempt == 1)
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: read
     name: Build and publish signed Android artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Check out release tag
+      - name: Check out the selected commit
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
@@ -40,6 +72,15 @@ jobs:
         with:
           version: "0.13.8"
 
+      - name: Generate technical Nightly changelog
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_RELEASE_MODEL: ${{ vars.OPENAI_RELEASE_MODEL || secrets.OPENAI_RELEASE_MODEL }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+        run: uv run --locked manage.py release nightly-notes --previous "$PREVIOUS" --ref "$GITHUB_SHA" --output "$RUNNER_TEMP/CHANGELOG.md"
+
       - name: Install Android SDK components
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -60,6 +101,7 @@ jobs:
           gomobile init
 
       - name: Validate release tag
+        if: github.event_name == 'push'
         run: |
           version_name="$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)"/\1/p' app/build.gradle.kts | head -n 1)"
           expected_tag="v${version_name}"
@@ -89,6 +131,7 @@ jobs:
         env:
           MEGAPROXY_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           MEGAPROXY_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          MEGAPROXY_NIGHTLY_HEIGHT: ${{ needs.plan.outputs.height }}
           MEGAPROXY_GIT_COMMIT: ${{ github.sha }}
         run: uv run --locked manage.py release artifacts
 
@@ -107,7 +150,65 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
+      - name: Upload Nightly universal
+        if: github.event_name == 'schedule'
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-universal
+          path: dist/release/mega-proxy-universal.apk
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload Nightly arm64-v8a
+        if: github.event_name == 'schedule'
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-arm64-v8a
+          path: dist/release/mega-proxy-arm64-v8a.apk
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload Nightly armeabi-v7a
+        if: github.event_name == 'schedule'
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-armeabi-v7a
+          path: dist/release/mega-proxy-armeabi-v7a.apk
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload Nightly x86
+        if: github.event_name == 'schedule'
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-x86
+          path: dist/release/mega-proxy-x86.apk
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload Nightly x86_64
+        if: github.event_name == 'schedule'
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-x86_64
+          path: dist/release/mega-proxy-x86_64.apk
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish Nightly artifact index
+        if: github.event_name == 'schedule'
+        env:
+          HEIGHT: ${{ needs.plan.outputs.height }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-nightly-index.sh
+
       - name: Publish GitHub Release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -137,6 +238,7 @@ jobs:
           fi
 
       - name: Attach VirusTotal links to release notes
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: uv run --locked python scripts/virus_total.py --attach-to-release "$GITHUB_REF_NAME"

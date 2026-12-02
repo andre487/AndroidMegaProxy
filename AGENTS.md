@@ -88,9 +88,12 @@ branch names, credentials, signing material, or other secrets.
   `VIRUSTOTAL_API_KEY` secret. Wait for completed analyses; API errors, timeouts and malicious or
   suspicious verdicts block publication. Attach hash-addressed links and Markdown/JSON reports.
   PR CI never receives the key or submits APKs.
+- GitHub updates default to stable. The opt-in Nightly channel uses signed, scanned Actions artifacts retained for 30 days.
+  Publish the run index after all ABI uploads. Use nightly.link only with download consent and verify the archive digest from GitHub. Keep first-parent version codes
+  ordered across both channels with the existing per-ABI offsets.
 - Update checks default to daily background checks: official F-Droid installers and installer packages handling
   fdroidrepo/fdroidrepos links use its API; other named installers use GitHub. Unknown installers
-  or failed capability lookup require a source choice. Preserve the installed APK variant and existing version-code offsets. Downloads require explicit consent;
+  or failed capability lookup require a source choice. Preserve the installed APK variant and existing version-code offsets. Downloads require explicit consent per download or through the separate Stable/Nightly auto-install switches;
   ignored notifications repeat after a week, with skip-version and disable-checks actions.
 - The app is available in F-Droid: https://f-droid.org/packages/net.megaproxy487/. Keep installation
   instructions for F-Droid and GitHub APKs in both English and Russian.
