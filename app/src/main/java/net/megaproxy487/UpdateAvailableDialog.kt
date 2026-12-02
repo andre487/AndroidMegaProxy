@@ -52,6 +52,7 @@ internal fun UpdateAvailableDialog(activity: Activity, openRequest: Int, onOpen:
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 val label = stringResource(if (candidate.source == UpdateSource.FDROID) R.string.update_fdroid else R.string.update_github)
                 Text(stringResource(R.string.update_notification_text, label))
+                UpdateChangelogButton(activity, candidate) { openFailed = true }
                 if (openFailed) Text(stringResource(R.string.update_open_error))
                 TextButton(onClick = ::later) { Text(stringResource(R.string.update_remind_later)) }
                 TextButton(onClick = {
@@ -75,4 +76,15 @@ internal fun UpdateAvailableDialog(activity: Activity, openRequest: Int, onOpen:
             }) { Text(stringResource(if (candidate.source == UpdateSource.FDROID) R.string.update_in_fdroid else R.string.update_notification_open)) }
         },
     )
+}
+
+@Composable
+internal fun UpdateChangelogButton(activity: Activity, update: AppUpdate, onError: () -> Unit) {
+    val url = update.changelogUrl ?: return
+    TextButton(onClick = {
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: android.content.ActivityNotFoundException) { onError() }
+        catch (_: SecurityException) { onError() }
+    }) { Text(stringResource(R.string.update_changelog)) }
 }

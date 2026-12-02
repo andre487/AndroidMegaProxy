@@ -627,4 +627,5 @@
     <string name="update_main_description">Development builds. Switching back to Stable offers the next newer stable release.</string>
     <string name="update_nightly_unavailable">Nightly build is no longer available. Check again after the next build.</string>
     <string name="update_nightly_consent">Download this development build through nightly.link? The service will see your IP address and the requested artifact. MegaProxy checks the download against GitHub and verifies the APK signature.</string>
+    <string name="update_changelog">View changelog</string>
 </resources>

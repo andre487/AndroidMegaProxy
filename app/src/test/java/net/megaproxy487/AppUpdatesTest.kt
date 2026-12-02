@@ -80,6 +80,19 @@ class AppUpdatesTest {
         } finally { directory.deleteRecursively() }
     }
 
+    @Test fun changelogIsScopedToTheAnnouncedVersionOrIndexCommit() {
+        val root = "https://github.com/andre487/AndroidMegaProxy"
+        for (source in listOf(UpdateSource.FDROID, UpdateSource.GITHUB)) {
+            assertEquals("$root/releases/tag/v1.5.2", AppUpdate(source, "1.5.2").changelogUrl)
+            assertNull(AppUpdate(source, "../latest").changelogUrl)
+        }
+        val old = AppUpdate(UpdateSource.GITHUB_MAIN, "1.5.2-main.42")
+        assertNull(old.changelogUrl)
+        assertNull(old.copy(nightlyIndexSha = "main").changelogUrl)
+        val sha = "b".repeat(40)
+        assertEquals("$root/blob/$sha/CHANGELOG.md", old.copy(nightlyIndexSha = sha).changelogUrl)
+    }
+
     @Test fun stableAndNightlyVersionsRemainOrdered() {
         assertTrue(newerVersion("1.5.1-main.164", "1.5.1-main.99"))
         assertNull(parseGithubUpdate(github("v1.5.1").toString(), "1.5.1-main.164", "universal"))

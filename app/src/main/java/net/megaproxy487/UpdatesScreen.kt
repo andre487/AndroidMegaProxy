@@ -230,6 +230,7 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
                 model.message?.let { Text(stringResource(it)) }
                 model.update?.let { update ->
                     Text(stringResource(R.string.update_available, update.version), style = MaterialTheme.typography.titleMedium)
+                    UpdateChangelogButton(activity, update, model::reportOpenError)
                     if (update.source == UpdateSource.FDROID) {
                         Button(onClick = {
                             try {

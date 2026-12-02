@@ -47,7 +47,10 @@ class UpdateNotificationsTest {
         val notification = shadowOf(notifications).getNotification(UPDATE_NOTIFICATION_ID)
         assertNotNull(notification)
         assertEquals(3, notification.actions.size)
-        val open = shadowOf(notification.actions[0].actionIntent).savedIntent
+        val notes = shadowOf(notification.actions[0].actionIntent).savedIntent
+        assertEquals(Intent.ACTION_VIEW, notes.action)
+        assertEquals("https://github.com/andre487/AndroidMegaProxy/releases/tag/v0.1.2", notes.dataString)
+        val open = shadowOf(notification.contentIntent).savedIntent
         assertEquals(OPEN_UPDATES_ACTION, open.action)
         assertEquals(MainActivity::class.java.name, open.component!!.className)
         UpdateActionReceiver().onReceive(app, shadowOf(notification.actions[1].actionIntent).savedIntent)

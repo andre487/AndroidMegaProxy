@@ -11,6 +11,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.CancellationException
@@ -56,6 +57,7 @@ internal class UpdatePreferences(private val context: Context) {
     fun detected(source: UpdateSource, update: AppUpdate?) {
         if (AppUpdates(context).source() != source) return
         prefs.edit().apply {
+            putString("detected_index_sha", update?.nightlyIndexSha)
             if (update == null) { remove("detected_source"); remove("detected_version") }
             else { putString("detected_source", source.name); putString("detected_version", update.version) }
         }.apply()
@@ -71,7 +73,7 @@ internal class UpdatePreferences(private val context: Context) {
         if (!automatic) return null
         val source = UpdateSource.entries.firstOrNull { it.name == prefs.getString("detected_source", null) } ?: return null
         val version = prefs.getString("detected_version", null) ?: return null
-        val update = AppUpdate(source, version)
+        val update = AppUpdate(source, version, nightlyIndexSha = prefs.getString("detected_index_sha", null))
         if (AppUpdates(context).source() != source || !runCatching { newerVersion(version, BuildConfig.VERSION_NAME) }.getOrDefault(false)) return null
         if (key(update) in prefs.getStringSet("skipped_versions", emptySet()).orEmpty()) return null
         if (key(update) == prefs.getString("dialog_key", null) && now < prefs.getLong("dialog_after", 0)) return null
@@ -142,7 +144,13 @@ internal object UpdateNotifications {
             .setContentText(context.uiText(R.string.update_notification_text, source))
             .setStyle(NotificationCompat.BigTextStyle().bigText(context.uiText(R.string.update_notification_text, source)))
             .setContentIntent(open).setAutoCancel(true)
-            .addAction(0, context.uiText(R.string.update_notification_open), open)
+            .apply {
+                val url = update.changelogUrl
+                if (url != null) {
+                    val notes = PendingIntent.getActivity(context, UPDATE_NOTIFICATION_ID, Intent(Intent.ACTION_VIEW, Uri.parse(url)), flags)
+                    addAction(0, context.uiText(R.string.update_changelog), notes)
+                } else addAction(0, context.uiText(R.string.update_notification_open), open)
+            }
             .addAction(0, context.uiText(R.string.update_skip), action(SKIP_UPDATE_ACTION))
             .addAction(0, context.uiText(R.string.update_disable), action(DISABLE_UPDATES_ACTION))
             .build()

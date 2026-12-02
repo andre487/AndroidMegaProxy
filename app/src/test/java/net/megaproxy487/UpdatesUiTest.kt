@@ -37,6 +37,12 @@ class UpdatesUiTest : MainUiTestBase() {
         node(R.string.update_github).performScrollTo().performClick()
         compose.runOnIdle { assertEquals(0, checks) }
         node(R.string.update_check).performScrollTo().performClick()
+        node(R.string.update_changelog).performScrollTo().performClick()
+        compose.runOnIdle {
+            val intent = org.robolectric.Shadows.shadowOf(activity).nextStartedActivity
+            assertEquals("https://github.com/andre487/AndroidMegaProxy/releases/tag/v0.1.2", intent.dataString)
+            assertEquals(0, downloads)
+        }
         node(R.string.update_download).performScrollTo().performClick()
         node(R.string.update_github_consent).assertIsDisplayed()
         node(R.string.cancel).performClick()
@@ -105,6 +111,20 @@ class UpdatesUiTest : MainUiTestBase() {
             assertNull(model.apk)
         }
     }
+    @Test fun nightlyDialogOpensDetectedBuildChangelogAndKeepsUpdatePending() {
+        val sha = "a".repeat(40)
+        val candidate = AppUpdate(UpdateSource.GITHUB_MAIN, "99.0.0-main.42", nightlyIndexSha = sha)
+        AppUpdates(activity).select(candidate.source)
+        UpdatePreferences(activity).detected(candidate.source, candidate)
+        content { UpdateAvailableDialog(activity, 0) { error("Changelog must not start an update") } }
+        node(R.string.update_changelog).performClick()
+        compose.runOnIdle {
+            val intent = org.robolectric.Shadows.shadowOf(activity).nextStartedActivity
+            assertEquals("https://github.com/andre487/AndroidMegaProxy/blob/$sha/CHANGELOG.md", intent.dataString)
+            assertEquals(candidate, UpdatePreferences(activity).pending())
+        }
+    }
+
     @Test fun launchDialogOffersGithubNavigationAndSnoozesWithoutDownloading() {
         AppUpdates(activity).select(UpdateSource.GITHUB)
         val prefs = UpdatePreferences(activity)

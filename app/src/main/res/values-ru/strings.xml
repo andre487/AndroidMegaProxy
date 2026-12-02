@@ -626,4 +626,5 @@
     <string name="update_main_description">Сборки в разработке. При возврате на стабильный канал приложение предложит следующую более новую стабильную версию.</string>
     <string name="update_nightly_unavailable">Сборка Nightly недоступна. Повторите проверку после выхода новой сборки.</string>
     <string name="update_nightly_consent">Скачать сборку разработки через nightly.link? Сервис увидит ваш IP-адрес и запрошенный артефакт. MegaProxy сверит файл с данными GitHub и проверит подпись APK.</string>
+    <string name="update_changelog">Что изменилось</string>
 </resources>

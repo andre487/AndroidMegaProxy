@@ -50,10 +50,9 @@ A new version produces a notification, subject to Android's notification permiss
 **App updates** notification channel. On Android 13 or newer, allow notifications when prompted,
 or use the notification permission button on the update screen.
 
-The notification offers:
+Tap the notification to open the update screen and check again. Its actions include:
 
-- **Update**: open the update screen and check the selected source again. F-Droid updates open
-  the package web link in a compatible client or browser; GitHub updates require explicit download consent.
+- **View changelog** opens the release notes for the announced stable version or the English changelog for that exact Nightly build. The same link is available in the in-app update dialog and on the update screen before download or installation.
 - **Skip this version**: suppress automatic notifications for this version in this source.
   Later versions can still notify. Manual checks still show a skipped update.
 - **Disable auto-checks**: stop scheduled checks, remove the notification and suppress the automatic
@@ -117,7 +116,7 @@ are not sent. Providers see the request and its source IP under their own privac
 
 - F-Droid metadata: `https://f-droid.org/api/v1/packages/net.megaproxy487`.
 - GitHub metadata: `https://api.github.com/repos/andre487/AndroidMegaProxy/releases/latest`.
-- GitHub main metadata: the published index at `contents/nightly.json?ref=published%2Fgithub-main` and the corresponding run’s Actions artifact metadata via the same API.
+- GitHub main metadata: the `published/github-main` branch reference, the index at `contents/nightly.json?ref=<index commit SHA>` and the corresponding run’s Actions artifact metadata via the same API.
 - Consented stable APK downloads: the matching version-specific asset under
   `https://github.com/andre487/AndroidMegaProxy/releases/download/`, with HTTPS redirects to GitHub's
   release asset CDN (`release-assets.githubusercontent.com`).

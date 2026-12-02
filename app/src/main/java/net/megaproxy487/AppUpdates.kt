@@ -34,18 +34,30 @@ internal data class AppUpdate(
     val apkUrl: String? = null,
     val sha256: String? = null,
     val size: Long = 0,
-)
+    val nightlyIndexSha: String? = null,
+) {
+    val changelogUrl: String?
+        get() = when (source) {
+            UpdateSource.GITHUB_MAIN -> nightlyIndexSha?.takeIf { it.matches(COMMIT_SHA) }
+                ?.let { "$REPOSITORY_URL/blob/$it/CHANGELOG.md" }
+            else -> version.takeIf { it.matches(STABLE_VERSION) }?.let { "$REPOSITORY_URL/releases/tag/v$it" }
+        }
+}
+
+private const val REPOSITORY_URL = "https://github.com/andre487/AndroidMegaProxy"
+private val STABLE_VERSION = Regex("[0-9]+\\.[0-9]+\\.[0-9]+")
+private val COMMIT_SHA = Regex("[a-f0-9]{40}")
 
 internal const val FDROID_APP_URL = "https://f-droid.org/packages/net.megaproxy487/"
 internal const val GITHUB_RELEASES_API = "https://api.github.com/repos/andre487/AndroidMegaProxy/releases/latest"
 internal const val FDROID_UPDATE_API = "https://f-droid.org/api/v1/packages/net.megaproxy487"
 private const val GITHUB_API = "https://api.github.com/repos/andre487/AndroidMegaProxy"
-private const val RELEASE_DOWNLOAD_PREFIX = "https://github.com/andre487/AndroidMegaProxy/releases/download/"
+private const val RELEASE_DOWNLOAD_PREFIX = "$REPOSITORY_URL/releases/download/"
 internal const val MAX_UPDATE_APK_BYTES = 200L * 1024 * 1024
 
 private fun versionParts(version: String): List<Long> {
     val parts = version.split("-main.", limit = 2)
-    require(Regex("[0-9]+\\.[0-9]+\\.[0-9]+").matches(parts[0]))
+    require(parts[0].matches(STABLE_VERSION))
     val build = parts.getOrNull(1)?.let {
         require(Regex("[1-9][0-9]*").matches(it))
         it.toLong()
@@ -194,13 +206,17 @@ internal class AppUpdates(private val context: Context) {
             UpdateSource.FDROID -> parseFdroidUpdate(metadata(FDROID_UPDATE_API), installedCode())
             UpdateSource.GITHUB -> parseGithubUpdate(metadata(GITHUB_RELEASES_API), BuildConfig.VERSION_NAME, BuildConfig.APK_VARIANT)
             UpdateSource.GITHUB_MAIN -> {
-                val index = boundedJsonObject(metadata("$GITHUB_API/contents/nightly.json?ref=published%2Fgithub-main", raw = true))
+                val ref = boundedJsonObject(metadata("$GITHUB_API/git/ref/heads/published/github-main"))
+                val indexSha = ref.getJSONObject("object").getString("sha")
+                require(indexSha.matches(COMMIT_SHA))
+                val index = boundedJsonObject(metadata("$GITHUB_API/contents/nightly.json?ref=$indexSha", raw = true))
                 val version = index.getString("version")
                 require("-main." in version)
                 if (!newerVersion(version, BuildConfig.VERSION_NAME)) return@withContext null
                 val run = index.getLong("run")
                 require(run > 0)
                 parseNightlyArtifact(metadata("$GITHUB_API/actions/runs/$run/artifacts"), version, BuildConfig.APK_VARIANT)
+                    .copy(nightlyIndexSha = indexSha)
             }
         }
     }
