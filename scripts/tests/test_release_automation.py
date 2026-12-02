@@ -85,8 +85,9 @@ class ReleaseTests(unittest.TestCase):
                     self.assertNotIn("Contents/Workflows write", message)
 
     def test_version_increment_preserves_fdroid_abi_layout(self):
-        updated, code = m.bump_version(SOURCE, "0.1.2")
+        updated, code = m.bump_version(SOURCE, "0.1.2", 1)
         self.assertEqual(15000, code)
+        self.assertEqual(330000, m.bump_version(SOURCE, "0.1.2", 164)[1])
         self.assertEqual(("0.1.2", 15), m.read_version(updated))
         self.assertEqual(SOURCE.replace("14", "15").replace("0.1.1", "0.1.2"), updated)
         for version in [
@@ -100,10 +101,10 @@ class ReleaseTests(unittest.TestCase):
             "1/2/3",
         ]:
             with self.subTest(version=version), self.assertRaises(RuntimeError):
-                m.bump_version(SOURCE, version)
+                m.bump_version(SOURCE, version, 1)
         for source in [SOURCE + SOURCE, SOURCE.replace("14", "2099999")]:
             with self.assertRaises(RuntimeError):
-                m.bump_version(source, "1.0.0")
+                m.bump_version(source, "1.0.0", 1)
 
     def test_refusal_incomplete_and_invalid_ai_output_never_become_notes(self):
         good = {

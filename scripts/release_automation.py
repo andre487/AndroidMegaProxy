@@ -82,22 +82,23 @@ def read_version(text):
     return names[0], int(bases[0])
 
 
-def bump_version(text, version):
+def bump_version(text, version, parent_height):
     current, base = read_version(text)
     require(
         version_tuple(version) > version_tuple(current), "Release version must increase"
     )
-    require(0 < base < 2099999, "Android versionCode limit reached")
+    next_base = max(base + 1, (parent_height + 1) * 2)
+    require(0 < base and next_base <= 2099999, "Android versionCode limit reached")
     updated = re.sub(
         r'(^\s*versionName = ")[^"]+("\s*$)', rf"\g<1>{version}\2", text, flags=re.M
     )
     updated = re.sub(
         r"^val versionCodeBase = [0-9]+",
-        f"val versionCodeBase = {base + 1}",
+        f"val versionCodeBase = {next_base}",
         updated,
         flags=re.M,
     )
-    return updated, (base + 1) * 1000
+    return updated, next_base * 1000
 
 
 def validate_notes(notes, limit=500):
@@ -469,7 +470,11 @@ def prepare(version):
         not command("git", "ls-remote", "--heads", "origin", f"refs/heads/{branch}"),
         "Release branch already exists; inspect PR and rerun failed finalization job",
     )
-    updated, code = bump_version(GRADLE.read_text(), version)
+    updated, code = bump_version(
+        GRADLE.read_text(),
+        version,
+        int(command("git", "rev-list", "--first-parent", "--count", "HEAD")),
+    )
     paths = notes_paths(code)
     require(
         not any(p.exists() for p in paths),
@@ -619,7 +624,11 @@ def finish(version, number, head):
     )
     parent = command("git", "rev-parse", f"{head}^")
     original = command("git", "show", f"{parent}:{GRADLE}") + "\n"
-    expected, code = bump_version(original, version)
+    expected, code = bump_version(
+        original,
+        version,
+        int(command("git", "rev-list", "--first-parent", "--count", parent)),
+    )
     require(
         command("git", "show", f"{head}:{GRADLE}") == expected.strip(),
         "Release PR changes more than version fields",

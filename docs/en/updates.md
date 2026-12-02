@@ -76,7 +76,9 @@ an up-to-date result. Network/API failures never silently switch the source to G
 
 ## GitHub
 
-MegaProxy checks the latest stable GitHub Release and preserves the installed APK variant:
+Under **GitHub update channel**, **Stable** (default) tracks stable releases. Choose **main** to receive development builds. Both channels update the installed app in place and retain profiles. Switching back to Stable waits for a newer stable version. Choosing F-Droid hides the GitHub channel setting.
+
+Both GitHub channels preserve the installed APK variant:
 `universal`, `arm64-v8a`, `armeabi-v7a`, `x86`, or `x86_64`. The variant is recorded at build time;
 it is not inferred from the phone's CPU. If that release lacks the matching APK, the check fails
 instead of silently choosing another variant. Existing version codes are unchanged.
@@ -111,6 +113,7 @@ are not sent. Providers see the request and its source IP under their own privac
 
 - F-Droid metadata: `https://f-droid.org/api/v1/packages/net.megaproxy487`.
 - GitHub metadata: `https://api.github.com/repos/andre487/AndroidMegaProxy/releases/latest`.
+- GitHub main metadata: the `published/github-main` Git ref and the release tagged `main-<commit SHA>` via the same API.
 - Consented APK downloads: the matching version-specific asset under
   `https://github.com/andre487/AndroidMegaProxy/releases/download/`, with HTTPS redirects to GitHub's
   release asset CDN (`release-assets.githubusercontent.com`).

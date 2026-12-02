@@ -1,6 +1,8 @@
 name: Release Android artifacts
 
 on:
+  schedule:
+    - cron: "17 3 * * *"
   push:
     tags:
       - "v*"
@@ -13,12 +15,44 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      height: ${{ steps.plan.outputs.height }}
+    steps:
+      - uses: actions/checkout@v6
+        if: github.event_name == 'schedule'
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_RUN_ATTEMPT" == 1 ]] || exit 0
+            previous=refs/remotes/origin/published/github-main
+            if git show-ref --verify --quiet "$previous"; then
+              published=$(git rev-parse "$previous")
+              [[ "$published" != "$GITHUB_SHA" ]] || exit 0
+              git merge-base --is-ancestor "$published" "$GITHUB_SHA"
+              published_at=$(gh release view "main-$published" --json publishedAt --jq .publishedAt)
+              [[ ${published_at:0:10} != "$(date -u +%F)" ]] || exit 0
+            fi
+            echo "height=$(git rev-list --first-parent --count HEAD)" >> "$GITHUB_OUTPUT"
+          fi
+          echo "build=true" >> "$GITHUB_OUTPUT"
+
   release:
+    needs: plan
+    if: needs.plan.outputs.build == 'true' && (github.event_name != 'schedule' || github.run_attempt == 1)
     name: Build and publish signed Android artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Check out release tag
+      - name: Check out the selected commit
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
@@ -60,6 +94,7 @@ jobs:
           gomobile init
 
       - name: Validate release tag
+        if: github.event_name == 'push'
         run: |
           version_name="$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)"/\1/p' app/build.gradle.kts | head -n 1)"
           expected_tag="v${version_name}"
@@ -89,6 +124,7 @@ jobs:
         env:
           MEGAPROXY_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           MEGAPROXY_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          MEGAPROXY_MAIN_HEIGHT: ${{ needs.plan.outputs.height }}
           MEGAPROXY_GIT_COMMIT: ${{ github.sha }}
         run: uv run --locked manage.py release artifacts
 
@@ -107,7 +143,29 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
+      - name: Publish main prerelease
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEIGHT: ${{ needs.plan.outputs.height }}
+        run: |
+          tag="main-$GITHUB_SHA"
+          version=$(sed -nE 's/^[[:space:]]*versionName = "([0-9.]+)"$/\1/p' app/build.gradle.kts)
+          [[ -n "$version" ]]
+          assets=(dist/release/*.apk dist/release/SHA256SUMS dist/release/VIRUSTOTAL.{md,json})
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            if [[ "$draft" == true ]]; then
+              gh release upload "$tag" "${assets[@]}" --clobber
+              gh release edit "$tag" --draft=false --prerelease --latest=false
+            fi
+          else
+            gh release create "$tag" "${assets[@]}" --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "$version-main.$HEIGHT" --notes-file dist/release/VIRUSTOTAL.md
+          fi
+          git push origin "$GITHUB_SHA:refs/heads/published/github-main"
+
       - name: Publish GitHub Release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -137,6 +195,7 @@ jobs:
           fi
 
       - name: Attach VirusTotal links to release notes
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: uv run --locked python scripts/virus_total.py --attach-to-release "$GITHUB_REF_NAME"

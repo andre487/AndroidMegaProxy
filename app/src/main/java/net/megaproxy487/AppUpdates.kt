@@ -18,7 +18,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import net.megaproxy487.data.boundedJsonObject
 
-internal enum class UpdateSource { FDROID, GITHUB }
+internal enum class UpdateSource { FDROID, GITHUB, GITHUB_MAIN }
 
 internal fun updateSourceForInstaller(installer: String?, handlesFdroidRepos: Boolean? = false): UpdateSource? = when {
     installer.isNullOrBlank() -> null
@@ -39,12 +39,18 @@ internal data class AppUpdate(
 internal const val FDROID_APP_URL = "https://f-droid.org/packages/net.megaproxy487/"
 internal const val GITHUB_RELEASES_API = "https://api.github.com/repos/andre487/AndroidMegaProxy/releases/latest"
 internal const val FDROID_UPDATE_API = "https://f-droid.org/api/v1/packages/net.megaproxy487"
+private const val GITHUB_API = "https://api.github.com/repos/andre487/AndroidMegaProxy"
 private const val RELEASE_DOWNLOAD_PREFIX = "https://github.com/andre487/AndroidMegaProxy/releases/download/"
 internal const val MAX_UPDATE_APK_BYTES = 200L * 1024 * 1024
 
 private fun versionParts(version: String): List<Long> {
-    require(Regex("[0-9]+\\.[0-9]+\\.[0-9]+").matches(version))
-    return version.split('.').map(String::toLong)
+    val parts = version.split("-main.", limit = 2)
+    require(Regex("[0-9]+\\.[0-9]+\\.[0-9]+").matches(parts[0]))
+    val build = parts.getOrNull(1)?.let {
+        require(Regex("[1-9][0-9]*").matches(it))
+        it.toLong()
+    } ?: 0L
+    return parts[0].split('.').map(String::toLong) + build
 }
 
 internal fun newerVersion(candidate: String, installed: String): Boolean {
@@ -52,14 +58,19 @@ internal fun newerVersion(candidate: String, installed: String): Boolean {
     return comparison.firstOrNull { (a, b) -> a != b }?.let { (a, b) -> a > b } ?: false
 }
 
-internal fun parseGithubUpdate(json: String, installedVersion: String, variant: String): AppUpdate? {
+internal fun parseGithubUpdate(json: String, installedVersion: String, variant: String, mainSha: String? = null): AppUpdate? {
     require(variant in setOf("universal", "arm64-v8a", "armeabi-v7a", "x86", "x86_64"))
     val filename = "mega-proxy-$variant.apk"
     val release = boundedJsonObject(json)
-    require(!release.getBoolean("draft") && !release.getBoolean("prerelease"))
+    require(!release.getBoolean("draft") && release.getBoolean("prerelease") == (mainSha != null))
     val tag = release.getString("tag_name")
-    require(tag.startsWith("v"))
-    val version = tag.removePrefix("v")
+    val version = if (mainSha == null) {
+        require(tag.startsWith("v") && "-main." !in tag)
+        tag.removePrefix("v")
+    } else {
+        require(mainSha.matches(Regex("[a-f0-9]{40}")) && tag == "main-$mainSha")
+        release.getString("name").also { require("-main." in it) }
+    }
     if (!newerVersion(version, installedVersion)) return null
     val assets = release.getJSONArray("assets")
     val matches = (0 until assets.length()).map { assets.getJSONObject(it) }
@@ -73,7 +84,7 @@ internal fun parseGithubUpdate(json: String, installedVersion: String, variant: 
     require(Regex("sha256:[a-fA-F0-9]{64}").matches(digest))
     val size = asset.getLong("size")
     require(size in 1..MAX_UPDATE_APK_BYTES)
-    return AppUpdate(UpdateSource.GITHUB, version, url, digest.removePrefix("sha256:").lowercase(), size)
+    return AppUpdate(if (mainSha == null) UpdateSource.GITHUB else UpdateSource.GITHUB_MAIN, version, url, digest.removePrefix("sha256:").lowercase(), size)
 }
 
 internal fun parseFdroidUpdate(json: String, installedCode: Long): AppUpdate? {
@@ -122,13 +133,17 @@ internal class AppUpdates(private val context: Context) {
         return updateSourceForInstaller(installer, handlesRepos)
     }
 
+    fun githubChannel(): UpdateSource = if (preferences.getBoolean("github_main", false))
+        UpdateSource.GITHUB_MAIN else UpdateSource.GITHUB
+
     fun select(source: UpdateSource) {
-        preferences.edit().putString("source", source.name).apply()
+        preferences.edit().putString("source", source.name).apply {
+            if (source != UpdateSource.FDROID) putBoolean("github_main", source == UpdateSource.GITHUB_MAIN)
+        }.apply()
     }
 
     suspend fun check(source: UpdateSource): AppUpdate? = withContext(Dispatchers.IO) {
-        val url = if (source == UpdateSource.FDROID) FDROID_UPDATE_API else GITHUB_RELEASES_API
-        val json = request(url) { connection ->
+        fun metadata(url: String) = request(url) { connection ->
             if (connection.responseCode == 404) throw UiException(R.string.update_not_published)
             if (connection.responseCode == 429 || connection.responseCode in 500..599)
                 throw java.io.IOException("Update service temporarily unavailable")
@@ -137,12 +152,20 @@ internal class AppUpdates(private val context: Context) {
                 String(readUpdateMetadata(stream), Charsets.UTF_8)
             }
         }
-        if (source == UpdateSource.FDROID) parseFdroidUpdate(json, installedCode())
-        else parseGithubUpdate(json, BuildConfig.VERSION_NAME, BuildConfig.APK_VARIANT)
+        when (source) {
+            UpdateSource.FDROID -> parseFdroidUpdate(metadata(FDROID_UPDATE_API), installedCode())
+            UpdateSource.GITHUB -> parseGithubUpdate(metadata(GITHUB_RELEASES_API), BuildConfig.VERSION_NAME, BuildConfig.APK_VARIANT)
+            UpdateSource.GITHUB_MAIN -> {
+                val ref = boundedJsonObject(metadata("$GITHUB_API/git/ref/heads/published/github-main"))
+                val sha = ref.getJSONObject("object").getString("sha")
+                require(sha.matches(Regex("[a-f0-9]{40}")))
+                parseGithubUpdate(metadata("$GITHUB_API/releases/tags/main-$sha"), BuildConfig.VERSION_NAME, BuildConfig.APK_VARIANT, sha)
+            }
+        }
     }
 
     suspend fun download(update: AppUpdate): File = withContext(Dispatchers.IO) {
-        require(update.source == UpdateSource.GITHUB)
+        require(update.source != UpdateSource.FDROID)
         val directory = File(context.cacheDir, "updates").apply { mkdirs() }
         pruneUpdateCache(directory)
         val partial = File.createTempFile("update-", ".part", directory)

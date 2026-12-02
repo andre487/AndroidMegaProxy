@@ -620,4 +620,8 @@
     <string name="auth_probe_host_help">Для диагностики HTTPS по TCP. Укажите настроенный на сервере knock-хост, чтобы выявлять скрытые отказы авторизации. Если он неизвестен, оставьте поле пустым.</string>
     <string name="validation_auth_probe_host">Укажите имя хоста без URL, пути и порта.</string>
     <string name="document_picker_unavailable">Системный диалог выбора файла недоступен.</string>
+    <string name="update_channel">Канал обновлений GitHub</string>
+    <string name="update_stable_channel">Стабильный</string>
+    <string name="update_main_channel">main</string>
+    <string name="update_main_description">Сборки в разработке. При возврате на стабильный канал приложение предложит следующую более новую стабильную версию.</string>
 </resources>

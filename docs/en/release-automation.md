@@ -92,7 +92,7 @@ allows PR CI and the tag-triggered release build to run normally.
    credentials or generated text, including before output validation failures.
    JSON validation and intermediate summaries do not establish factual completeness or correctness;
    review the notes in the PR.
-4. Create `release/vX.Y.Z`. Set `versionName` and increment `versionCodeBase` by one
+4. Create `release/vX.Y.Z`. Set `versionName` and set `versionCodeBase` to twice the expected first-parent commit count after merge (at least one above the previous base)
    in `app/build.gradle.kts`. Keep `base * 1000 + ABI offset` unchanged for F-Droid
    and variant-preserving updates. For example base 14 → 15 produces universal
    `15000`, arm `15001`, arm64 `15002`, x86 `15003`, x86_64 `15004`.
@@ -175,3 +175,9 @@ Set `OPENAI_API_KEY` and `OPENAI_RELEASE_MODEL` in the environment first. The ex
 `ref` keeps later commits out of the preview; both GitHub and F-Droid notes print to stdout.
 Automatic baseline selection requires `GITHUB_REPOSITORY=owner/repo` and authenticated `gh`.
 Use `--previous v1.1.1` only to override that selection explicitly.
+
+## Daily main builds
+
+At 03:17 UTC the release workflow compares the scheduled main commit with the last published commit on `published/github-main`. An unchanged SHA skips the signing job. The next daily run picks up changes after a failure or a missed schedule. A successful scan publishes the five signed APKs as a prerelease tagged `main-<full SHA>` and then fast-forwards the pointer branch. Allow the workflow token to create and fast-forward this branch. The SHA-specific download URLs remain valid across publication of a newer build.
+
+For first-parent height H the main build is named `X.Y.Z-main.H` and uses base `2H + 1`. A subsequent stable release uses the next merge height and keeps the ABI offsets. Both channels share the package ID and release signing certificate.

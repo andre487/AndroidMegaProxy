@@ -17,7 +17,7 @@ class UpdatesUiTest : MainUiTestBase() {
             compose.runOnIdle { model.select(source) }
             node(R.string.update_check).performScrollTo().performClick()
             compose.onNodeWithText(activity.uiText(R.string.update_available, "99.0.0")).assertIsDisplayed()
-            node(if (source == UpdateSource.GITHUB) R.string.update_download else R.string.update_in_fdroid).assertIsDisplayed()
+            node(if (source != UpdateSource.FDROID) R.string.update_download else R.string.update_in_fdroid).assertIsDisplayed()
         }
     }
 
@@ -45,6 +45,20 @@ class UpdatesUiTest : MainUiTestBase() {
         compose.onNode(hasText(activity.uiText(R.string.update_download)) and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         node(R.string.update_failed).assertExists()
         compose.runOnIdle { assertEquals(1, downloads); assertNull(model.apk) }
+        assertEquals(UpdateSource.GITHUB, AppUpdates(activity).source())
+    }
+
+    @Test fun githubChannelSurvivesSourceChanges() {
+        val model = UpdatesViewModel(activity.application, checkUpdate = { null })
+        model.select(UpdateSource.GITHUB)
+        content { UpdatesScreen(activity, {}, model) }
+        node(R.string.update_main_channel).performScrollTo().performClick()
+        assertEquals(UpdateSource.GITHUB_MAIN, AppUpdates(activity).source())
+        node(R.string.update_fdroid).performScrollTo().performClick()
+        node(R.string.update_channel).assertDoesNotExist()
+        node(R.string.update_github).performScrollTo().performClick()
+        assertEquals(UpdateSource.GITHUB_MAIN, AppUpdates(activity).source())
+        node(R.string.update_stable_channel).performScrollTo().performClick()
         assertEquals(UpdateSource.GITHUB, AppUpdates(activity).source())
     }
 

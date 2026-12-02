@@ -39,6 +39,22 @@ class AppUpdatesTest {
         assertEquals("ab".repeat(32), update.sha256)
     }
 
+    @Test fun mainUpdatesRequireThePublishedCommitAndSupportChannelSwitches() {
+        val sha = "a".repeat(40)
+        val release = github("main-$sha").put("prerelease", true).put("name", "1.5.1-main.164")
+        fun check(installed: String, ref: String = sha) =
+            parseGithubUpdate(release.toString(), installed, "universal", ref)
+        assertEquals(UpdateSource.GITHUB_MAIN, check("1.5.1")!!.source)
+        assertNotNull(check("1.5.1-main.99"))
+        assertNull(check("1.5.1-main.164"))
+        assertNull(check("1.5.2"))
+        assertThrows(IllegalArgumentException::class.java) { check("1.5.1", "b".repeat(40)) }
+        release.put("prerelease", false)
+        assertThrows(IllegalArgumentException::class.java) { check("1.5.1") }
+        assertNull(parseGithubUpdate(github("v1.5.1").toString(), "1.5.1-main.164", "universal"))
+        assertNotNull(parseGithubUpdate(github("v1.5.2").toString(), "1.5.1-main.164", "universal"))
+    }
+
     @Test fun githubRejectsUnsafeOrIncompleteAssetsAndPrereleases() {
         fun reject(change: (JSONObject) -> Unit) {
             val release = github().also(change)
