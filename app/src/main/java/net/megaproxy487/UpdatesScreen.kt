@@ -1,5 +1,7 @@
 package net.megaproxy487
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
@@ -60,6 +62,16 @@ internal class UpdatesViewModel @JvmOverloads constructor(
         private set
     var source by mutableStateOf(updates.source())
         private set
+    var autoInstall by mutableStateOf(false)
+        private set
+
+    fun setAutoInstall(channel: UpdateSource, enabled: Boolean) {
+        if (source != channel) return
+        val prefs = UpdatePreferences(getApplication())
+        prefs.setAutoInstall(channel, enabled)
+        autoInstall = prefs.autoInstall(channel)
+    }
+
     var busy by mutableStateOf(false)
         private set
     var update by mutableStateOf<AppUpdate?>(null)
@@ -74,9 +86,9 @@ internal class UpdatesViewModel @JvmOverloads constructor(
     fun select(value: UpdateSource) {
         if (busy) return
         updates.select(value)
-        UpdateNotifications.cancel(getApplication())
         UpdateNotifications.schedule(getApplication())
         source = value
+        refresh()
         update = null
         apk = null
         message = null
@@ -117,6 +129,11 @@ internal class UpdatesViewModel @JvmOverloads constructor(
     fun refresh() {
         val prefs = UpdatePreferences(getApplication())
         automatic = prefs.automatic
+        val channel = source
+        autoInstall = channel != null && prefs.autoInstall(channel)
+        if (channel != null && autoInstall && !getApplication<Application>().packageManager.canRequestPackageInstalls()) {
+            setAutoInstall(channel, false)
+        }
         backgroundTime = prefs.lastBackgroundTime
         backgroundResult = prefs.lastBackgroundResult
         backgroundSource = prefs.lastBackgroundSource
@@ -161,6 +178,11 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
         model.checkFromNotification(checkRequest)
     }
     var consent by rememberSaveable { mutableStateOf(false) }
+    var permissionChannel by rememberSaveable { mutableStateOf<UpdateSource?>(null) }
+    val installPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        permissionChannel?.let { model.setAutoInstall(it, activity.packageManager.canRequestPackageInstalls()) }
+        permissionChannel = null
+    }
     SettingsScaffold(onBack, stringResource(R.string.updates)) {
         Text(stringResource(R.string.update_installed, BuildConfig.VERSION_NAME))
         Text(stringResource(R.string.update_manual_description))
@@ -215,6 +237,26 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
                 }
             }
             if (nightly) Text(stringResource(R.string.update_nightly_description))
+            val channel = requireNotNull(model.source)
+            val autoLabel = stringResource(R.string.update_auto_install)
+            Text(autoLabel)
+            Text(stringResource(if (nightly) R.string.update_auto_install_nightly else R.string.update_auto_install_stable))
+            Switch(checked = model.autoInstall, enabled = model.automatic && !model.busy,
+                modifier = Modifier.semantics { contentDescription = autoLabel },
+                onCheckedChange = { enabled ->
+                    if (!enabled || activity.packageManager.canRequestPackageInstalls()) {
+                        model.setAutoInstall(channel, enabled)
+                    } else {
+                        permissionChannel = channel
+                        try {
+                            installPermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:${activity.packageName}")))
+                        } catch (_: Exception) {
+                            permissionChannel = null
+                            model.reportOpenError()
+                        }
+                    }
+                })
         }
         Button(onClick = model::check, enabled = model.source != null && !model.busy) {
             Text(stringResource(R.string.update_check))

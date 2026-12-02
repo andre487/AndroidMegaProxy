@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationManager
 import android.app.job.JobScheduler
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -25,6 +26,63 @@ class UpdateNotificationsTest {
         scheduler.cancelAll()
         notifications.cancelAll()
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    @Test fun autoInstallConsentIsIndependentAndOnlyAvailableForGithub() {
+        val prefs = UpdatePreferences(app)
+        for (source in UpdateSource.entries) assertFalse(prefs.autoInstall(source))
+        prefs.setAutoInstall(UpdateSource.GITHUB, true)
+        prefs.setAutoInstall(UpdateSource.FDROID, true)
+        assertTrue(prefs.autoInstall(UpdateSource.GITHUB))
+        assertFalse(prefs.autoInstall(UpdateSource.GITHUB_NIGHTLY))
+        assertFalse(prefs.autoInstall(UpdateSource.FDROID))
+        prefs.setAutoInstall(UpdateSource.GITHUB_NIGHTLY, true)
+        prefs.setAutoInstall(UpdateSource.GITHUB, false)
+        assertTrue(UpdatePreferences(app).autoInstall(UpdateSource.GITHUB_NIGHTLY))
+    }
+
+    @Test fun installerConfirmationUsesSystemIntentAndKeepsNightlyChangelog() {
+        val source = UpdateSource.GITHUB_NIGHTLY
+        val update = AppUpdate(source, "99.0.0-n42", nightlyIndexSha = "b".repeat(40))
+        AppUpdates(app).select(source)
+        val prefs = UpdatePreferences(app)
+        prefs.detected(source, update)
+        val result = Intent().putExtra("source", source.name).putExtra("version", update.version)
+            .putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+            .putExtra(PackageInstaller.EXTRA_SESSION_ID, 42)
+            .putExtra(Intent.EXTRA_INTENT, Intent("test.SYSTEM_CONFIRM"))
+        val receiver = UpdateInstallReceiver()
+        receiver.onReceive(app, result)
+        assertNull(shadowOf(notifications).getNotification(UPDATE_NOTIFICATION_ID))
+        prefs.setAutoInstall(source, true)
+        receiver.onReceive(app, result)
+        val notice = shadowOf(notifications).getNotification(UPDATE_NOTIFICATION_ID)
+        assertEquals("test.SYSTEM_CONFIRM", shadowOf(notice.contentIntent).savedIntent.action)
+        assertEquals(update.changelogUrl, shadowOf(notice.actions.single().actionIntent).savedIntent.dataString)
+        AppUpdates(app).select(UpdateSource.FDROID)
+        receiver.onReceive(app, result)
+        assertNull(shadowOf(notifications).getNotification(UPDATE_NOTIFICATION_ID))
+    }
+
+    @Test fun backgroundDownloadRequiresChannelConsentAndRechecksBeforeInstall() = kotlinx.coroutines.runBlocking {
+        val prefs = UpdatePreferences(app)
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
+        for (source in listOf(UpdateSource.GITHUB, UpdateSource.GITHUB_NIGHTLY)) {
+            AppUpdates(app).select(source)
+            val update = AppUpdate(source, "99.0.0")
+            prefs.detected(source, update)
+            assertFalse(submitAutomaticUpdate(app, update) { error("No consent") })
+            prefs.setAutoInstall(source, true)
+            var downloads = 0
+            assertFalse(submitAutomaticUpdate(app, update) {
+                downloads++
+                prefs.automatic = false
+                java.io.File(app.cacheDir, "unused.apk")
+            })
+            assertEquals(1, downloads)
+            assertTrue(app.packageManager.packageInstaller.mySessions.isEmpty())
+            prefs.automatic = true
+        }
     }
 
     @Test fun defaultsEnabledButUnknownInstallerSchedulesNothing() {

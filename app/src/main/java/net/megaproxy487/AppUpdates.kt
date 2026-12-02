@@ -193,9 +193,11 @@ internal class AppUpdates(private val context: Context) {
         UpdateSource.GITHUB_NIGHTLY else UpdateSource.GITHUB
 
     fun select(source: UpdateSource) {
+        val changed = source != source()
         preferences.edit().putString("source", source.name).apply {
             if (source != UpdateSource.FDROID) putBoolean("github_nightly", source == UpdateSource.GITHUB_NIGHTLY)
         }.apply()
+        if (changed) cancelAutomaticInstall(context)
     }
 
     suspend fun check(source: UpdateSource): AppUpdate? = withContext(Dispatchers.IO) {

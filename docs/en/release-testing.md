@@ -164,3 +164,12 @@ separate-UID bypass test; use a controlled excluded helper app for manual attack
 On API 35 the device suite also checks a separate package with no launcher activity.
 Its UID must reach the private echo origin when selected under Standard and Strict,
 and lose access when excluded while the VPN remains connected.
+
+### GitHub automatic installation
+
+For GitHub automatic installation, test Stable and Nightly independently with a newer APK signed
+by the installed key. Selecting a channel must leave install access untouched. Toggle the option,
+deny access, then enable it again and grant access. Run the scheduled check with the VPN disconnected.
+On API 26 confirm through the notification. On API 35 verify the installed version after completion
+or system confirmation. Repeat with the VPN connected, with consent disabled, and with F-Droid
+selected. None of those checks should submit an APK.

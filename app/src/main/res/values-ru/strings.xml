@@ -627,4 +627,8 @@
     <string name="update_nightly_unavailable">Сборка Nightly недоступна. Повторите проверку после выхода новой сборки.</string>
     <string name="update_nightly_consent">Скачать сборку разработки через nightly.link? Сервис увидит ваш IP-адрес и запрошенный артефакт. MegaProxy сверит файл с данными GitHub и проверит подпись APK.</string>
     <string name="update_changelog">Что изменилось</string>
+    <string name="update_auto_install">Автоматически устанавливать обновления этого канала</string>
+    <string name="update_auto_install_stable">При ежедневной проверке приложение может скачать проверенный APK с GitHub и установить его, когда VPN отключён. Android может запросить подтверждение.</string>
+    <string name="update_auto_install_nightly">При ежедневной проверке приложение может скачать проверенный APK через nightly.link и установить его, когда VPN отключён. Сервис получит ваш IP-адрес и идентификатор сборки. Android может запросить подтверждение.</string>
+    <string name="update_confirm_install">Нажмите, чтобы подтвердить установку в Android.</string>
 </resources>

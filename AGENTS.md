@@ -93,7 +93,7 @@ branch names, credentials, signing material, or other secrets.
   ordered across both channels with the existing per-ABI offsets.
 - Update checks default to daily background checks: official F-Droid installers and installer packages handling
   fdroidrepo/fdroidrepos links use its API; other named installers use GitHub. Unknown installers
-  or failed capability lookup require a source choice. Preserve the installed APK variant and existing version-code offsets. Downloads require explicit consent;
+  or failed capability lookup require a source choice. Preserve the installed APK variant and existing version-code offsets. Downloads require explicit consent per download or through the separate Stable/Nightly auto-install switches;
   ignored notifications repeat after a week, with skip-version and disable-checks actions.
 - The app is available in F-Droid: https://f-droid.org/packages/net.megaproxy487/. Keep installation
   instructions for F-Droid and GitHub APKs in both English and Russian.

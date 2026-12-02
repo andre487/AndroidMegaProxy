@@ -39,7 +39,19 @@ internal class UpdatePreferences(private val context: Context) {
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
     var automatic: Boolean
         get() = prefs.getBoolean("automatic", true)
-        set(value) { prefs.edit().putBoolean("automatic", value).apply() }
+        set(value) {
+            prefs.edit().putBoolean("automatic", value).apply()
+            if (!value) cancelAutomaticInstall(context)
+        }
+
+    fun autoInstall(source: UpdateSource): Boolean =
+        source != UpdateSource.FDROID && prefs.getBoolean("auto_install_${source.name}", false)
+
+    fun setAutoInstall(source: UpdateSource, enabled: Boolean) {
+        if (source == UpdateSource.FDROID) return
+        prefs.edit().putBoolean("auto_install_${source.name}", enabled).apply()
+        if (!enabled && AppUpdates(context).source() == source) cancelAutomaticInstall(context)
+    }
 
     val lastBackgroundTime: Long get() = prefs.getLong("background_at", 0)
     val lastBackgroundResult: String? get() = prefs.getString("background_result", null)
@@ -83,6 +95,7 @@ internal class UpdatePreferences(private val context: Context) {
     fun remindLater(update: AppUpdate, now: Long = System.currentTimeMillis()) {
         prefs.edit().putString("dialog_key", key(update)).putLong("dialog_after", now + UPDATE_REMINDER_INTERVAL)
             .putString("notified", key(update)).putLong("notified_at", now).apply()
+        if (autoInstall(update.source)) cancelAutomaticInstall(context)
     }
 
     fun shouldNotify(update: AppUpdate, now: Long): Boolean = automatic && shouldNotifyUpdate(
@@ -95,6 +108,8 @@ internal class UpdatePreferences(private val context: Context) {
     fun skip(key: String) {
         val skipped = prefs.getStringSet("skipped_versions", emptySet()).orEmpty() + key
         prefs.edit().putStringSet("skipped_versions", skipped).apply()
+        val source = AppUpdates(context).source() ?: return
+        if (autoInstall(source) && key == "${source.name}:${prefs.getString("detected_version", null)}") cancelAutomaticInstall(context)
     }
 
     companion object { fun key(update: AppUpdate) = "${update.source.name}:${update.version}" }
@@ -216,7 +231,9 @@ internal suspend fun runBackgroundUpdateCheck(
         val update = check(source)
         prefs.detected(source, update)
         prefs.backgroundFinished(if (update == null) "current" else "available")
-        if (update != null) UpdateNotifications.show(context, update)
+        if (update != null) {
+            if (!submitAutomaticUpdate(context, update)) UpdateNotifications.show(context, update)
+        }
         else if (AppUpdates(context).source() == source) UpdateNotifications.cancel(context)
     } catch (cancelled: CancellationException) {
         prefs.backgroundFinished("interrupted")

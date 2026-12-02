@@ -29,7 +29,7 @@ bypass signature checks.
 
 Android schedules a network-only check about once per day, including after device restarts.
 Battery restrictions, Doze, no network, force-stop, or disabled background work can delay checks;
-these are not exact alarms. Nothing is downloaded except release metadata during a check.
+these are not exact alarms. A check fetches release metadata. An eligible update can then start an opted-in download.
 If the source is unknown, choose it in settings before automatic checks can start.
 
 The update screen shows the time, source, and result of the latest background attempt, including
@@ -79,7 +79,9 @@ Under **GitHub update channel**, **Stable** (default) tracks stable releases. Ch
 
 Read the [latest English Nightly changelog](https://github.com/andre487/AndroidMegaProxy/blob/published/github-nightly/CHANGELOG.md) or open the summary of a particular build in GitHub Actions.
 
-Nightly APKs are retained as Actions artifacts for 30 days. After download confirmation, nightly.link directs the app to the archive. MegaProxy verifies its SHA-256 against GitHub before opening it. An expired or deleted build is shown as unavailable until another build is published.
+Nightly APKs are retained as Actions artifacts for 30 days. After manual or channel-wide download consent, nightly.link directs the app to the archive. MegaProxy verifies its SHA-256 against GitHub before opening it. An expired or deleted build is shown as unavailable until another build is published.
+
+**Automatically install updates for this channel** is off by default and saved separately for Stable and Nightly. Enable daily checks, choose the channel, then turn on the switch. If Android opens the install permission screen, allow MegaProxy to install apps and return. Declining keeps the switch off. When the VPN is disconnected, a background check can download and verify the APK and submit it to Android. Android 8–11 requires confirmation. On Android 12 and later, installation may finish automatically. When Android requires confirmation, tap the notification or update manually from Settings if notifications are blocked. Disable the switch to return to manual installation.
 
 Both GitHub channels preserve the installed APK variant:
 `universal`, `arm64-v8a`, `armeabi-v7a`, `x86`, or `x86_64`. The variant is recorded at build time;

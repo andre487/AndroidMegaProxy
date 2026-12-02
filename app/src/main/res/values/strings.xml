@@ -628,4 +628,8 @@
     <string name="update_nightly_unavailable">Nightly build is no longer available. Check again after the next build.</string>
     <string name="update_nightly_consent">Download this development build through nightly.link? The service will see your IP address and the requested artifact. MegaProxy checks the download against GitHub and verifies the APK signature.</string>
     <string name="update_changelog">View changelog</string>
+    <string name="update_auto_install">Automatically install updates for this channel</string>
+    <string name="update_auto_install_stable">Daily checks may download verified APKs from GitHub and install them while the VPN is disconnected. Android may ask for confirmation.</string>
+    <string name="update_auto_install_nightly">Daily checks may download verified APKs via nightly.link and install them while the VPN is disconnected. nightly.link receives your IP address and the artifact ID. Android may ask for confirmation.</string>
+    <string name="update_confirm_install">Tap to confirm installation in Android.</string>
 </resources>

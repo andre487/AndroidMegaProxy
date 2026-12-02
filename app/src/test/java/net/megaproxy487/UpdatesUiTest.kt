@@ -68,6 +68,28 @@ class UpdatesUiTest : MainUiTestBase() {
         assertEquals(UpdateSource.GITHUB, AppUpdates(activity).source())
     }
 
+    @Test fun installAccessIsRequestedOnlyByTheSelectedGithubChannelSwitch() {
+        org.robolectric.Shadows.shadowOf(activity.packageManager).setCanRequestPackageInstalls(false)
+        val model = UpdatesViewModel(activity.application)
+        model.select(UpdateSource.FDROID)
+        content { UpdatesScreen(activity, {}, model) }
+        val toggle = compose.onNodeWithContentDescription(activity.uiText(R.string.update_auto_install))
+        toggle.assertDoesNotExist()
+        for (channel in listOf(UpdateSource.GITHUB, UpdateSource.GITHUB_NIGHTLY)) {
+            compose.runOnIdle { model.select(channel) }
+            toggle.assertIsOff()
+            val shadow = org.robolectric.Shadows.shadowOf(activity)
+            assertNull(shadow.nextStartedActivity)
+            toggle.performScrollTo().performClick()
+            compose.runOnIdle {
+                val request = requireNotNull(shadow.nextStartedActivity)
+                assertEquals(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, request.action)
+                shadow.receiveResult(request, android.app.Activity.RESULT_CANCELED, null)
+                assertFalse(UpdatePreferences(activity).autoInstall(channel))
+            }
+        }
+    }
+
     @Test fun nightlyDownloadRequiresItsOwnConsent() {
         var downloads = 0
         val model = UpdatesViewModel(activity.application, checkUpdate = { AppUpdate(it, "99.0.0-n42") },
