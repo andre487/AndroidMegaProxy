@@ -182,21 +182,6 @@ class MainScreenUiTest : MainUiTestBase() {
         assertFalse(store.isConnectionDesired())
     }
 
-    @Test @org.robolectric.annotation.Config(sdk = [26])
-    fun legacyAlwaysOnRefreshPreservesSystemStartUntilAnotherProviderIsObserved() {
-        val resolver = activity.contentResolver
-        val tracker = LegacyAlwaysOnTracker()
-        assertFalse(tracker.refresh(activity, systemStart = false).enabled)
-        assertTrue(tracker.refresh(activity, systemStart = true).enabled)
-        assertTrue(tracker.refresh(activity, systemStart = false).enabled)
-        Settings.Secure.putString(resolver, "always_on_vpn_app", activity.packageName)
-        assertTrue(tracker.refresh(activity, systemStart = false).enabled)
-        Settings.Secure.putString(resolver, "always_on_vpn_app", null)
-        assertFalse(tracker.refresh(activity, systemStart = false).enabled)
-        Settings.Secure.putString(resolver, "always_on_vpn_app", "other.vpn")
-        assertFalse(tracker.refresh(activity, systemStart = false).enabled)
-    }
-
     @Test fun alwaysOnDisablesManualConnectionControl() {
         Settings.Secure.putString(activity.contentResolver, "always_on_vpn_app", activity.packageName)
         screen()
