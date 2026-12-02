@@ -70,6 +70,29 @@ class AppUpdatesTest {
         assertThrows(IllegalArgumentException::class.java) { parse() }
     }
 
+    @Test fun corruptedDownloadIsDiscardedBeforeApkVerification() {
+        val directory = java.nio.file.Files.createTempDirectory("verified-update").toFile()
+        try {
+            val original = "abc".toByteArray()
+            val update = AppUpdate(UpdateSource.GITHUB, "1.5.2", size = original.size.toLong(),
+                sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+            val error = assertThrows(UiException::class.java) {
+                storeVerifiedUpdate(directory, update, "abd".byteInputStream(),
+                    { _, _ -> fail("Corrupt bytes reached APK verification") }) {}
+            }
+            assertEquals(R.string.update_file_error, error.textId)
+            assertTrue(directory.listFiles()!!.isEmpty())
+            var verified = false
+            val apk = storeVerifiedUpdate(directory, update, original.inputStream(), { file, version ->
+                assertArrayEquals(original, file.readBytes())
+                assertEquals(update.version, version)
+                verified = true
+            }) {}
+            assertTrue(verified)
+            assertArrayEquals(original, apk.readBytes())
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun nightlyArchiveContainsOnlyTheExpectedApk() {
         val directory = java.nio.file.Files.createTempDirectory("nightly").toFile()
         try {

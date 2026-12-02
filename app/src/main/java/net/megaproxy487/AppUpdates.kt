@@ -232,38 +232,13 @@ internal class AppUpdates(private val context: Context) {
 
     suspend fun download(update: AppUpdate): File = withContext(Dispatchers.IO) {
         require(update.source != UpdateSource.FDROID)
-        val directory = File(context.cacheDir, "updates").apply { mkdirs() }
-        pruneUpdateCache(directory)
-        val partial = File.createTempFile("update-", ".part", directory)
-        val apk = File(directory, partial.nameWithoutExtension + ".apk")
-        try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            val nightly = update.source == UpdateSource.GITHUB_NIGHTLY
-            request(requireNotNull(update.apkUrl), update.source, download = true) { connection ->
-                if (nightly && connection.responseCode in listOf(404, 410)) throw UiException(R.string.update_nightly_unavailable)
-                require(connection.responseCode == 200)
-                connection.inputStream.use { input ->
-                    copyUpdate(input, partial, update.size, digest) { coroutineContext.ensureActive() }
-                }
+        request(requireNotNull(update.apkUrl), update.source, download = true) { connection ->
+            if (update.source == UpdateSource.GITHUB_NIGHTLY && connection.responseCode in listOf(404, 410))
+                throw UiException(R.string.update_nightly_unavailable)
+            require(connection.responseCode == 200)
+            connection.inputStream.use { input ->
+                storeVerifiedUpdate(File(context.cacheDir, "updates"), update, input, ::verifyApk) { coroutineContext.ensureActive() }
             }
-            requireUi(digest.digest().hex() == update.sha256) { UiException(R.string.update_file_error) }
-            if (nightly) {
-                val extracted = File.createTempFile("nightly-", ".part", directory)
-                try {
-                    try {
-                        unpackNightly(partial, extracted, BuildConfig.APK_VARIANT) { coroutineContext.ensureActive() }
-                    } catch (_: java.util.zip.ZipException) { throw UiException(R.string.update_file_error) }
-                    verifyApk(extracted, update.version)
-                    check(extracted.renameTo(apk))
-                } finally { extracted.delete() }
-            } else {
-                verifyApk(partial, update.version)
-                check(partial.renameTo(apk))
-            }
-            pruneUpdateCache(directory, apk)
-            apk
-        } finally {
-            partial.delete()
         }
     }
 
@@ -283,6 +258,38 @@ internal class AppUpdates(private val context: Context) {
     private fun signers(info: PackageInfo): Set<String> {
         val signatures = if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else info.signatures
         return signatures.orEmpty().map { MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).hex() }.toSet()
+    }
+}
+
+internal fun storeVerifiedUpdate(
+    directory: File, update: AppUpdate, input: InputStream,
+    verifyApk: (File, String) -> Unit, checkActive: () -> Unit,
+): File {
+    directory.mkdirs()
+    pruneUpdateCache(directory)
+    val partial = File.createTempFile("update-", ".part", directory)
+    val apk = File(directory, partial.nameWithoutExtension + ".apk")
+    try {
+        val digest = MessageDigest.getInstance("SHA-256")
+        copyUpdate(input, partial, update.size, digest, checkActive)
+        requireUi(digest.digest().hex() == update.sha256) { UiException(R.string.update_file_error) }
+        if (update.source == UpdateSource.GITHUB_NIGHTLY) {
+            val extracted = File.createTempFile("nightly-", ".part", directory)
+            try {
+                try {
+                    unpackNightly(partial, extracted, BuildConfig.APK_VARIANT, checkActive)
+                } catch (_: java.util.zip.ZipException) { throw UiException(R.string.update_file_error) }
+                verifyApk(extracted, update.version)
+                check(extracted.renameTo(apk))
+            } finally { extracted.delete() }
+        } else {
+            verifyApk(partial, update.version)
+            check(partial.renameTo(apk))
+        }
+        pruneUpdateCache(directory, apk)
+        return apk
+    } finally {
+        partial.delete()
     }
 }
 

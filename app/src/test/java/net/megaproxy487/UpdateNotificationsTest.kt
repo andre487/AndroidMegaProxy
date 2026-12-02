@@ -13,6 +13,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowPackageInstaller
+import net.megaproxy487.vpn.VpnConnectionState
+import net.megaproxy487.vpn.VpnRuntimeState
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -58,7 +65,8 @@ class UpdateNotificationsTest {
         receiver.onReceive(app, result)
         val notice = shadowOf(notifications).getNotification(UPDATE_NOTIFICATION_ID)
         assertEquals("test.SYSTEM_CONFIRM", shadowOf(notice.contentIntent).savedIntent.action)
-        assertEquals(update.changelogUrl, shadowOf(notice.actions.single().actionIntent).savedIntent.dataString)
+        val changelog = notice.actions.single { it.title == app.uiText(R.string.update_changelog) }
+        assertEquals(update.changelogUrl, shadowOf(changelog.actionIntent).savedIntent.dataString)
         AppUpdates(app).select(UpdateSource.FDROID)
         receiver.onReceive(app, result)
         assertNull(shadowOf(notifications).getNotification(UPDATE_NOTIFICATION_ID))
@@ -134,6 +142,44 @@ class UpdateNotificationsTest {
         assertTrue(prefs.shouldNotify(update, nextWeek))
     }
 
+    @Implements(PackageInstaller.Session::class)
+    class RecordingInstallSession : ShadowPackageInstaller.ShadowSession() {
+        companion object { val bytes = ByteArrayOutputStream() }
+
+        // The default Robolectric session discards every byte written to it.
+        @Implementation
+        override fun openWrite(name: String, offsetBytes: Long, lengthBytes: Long): OutputStream = bytes
+    }
+
+    @Config(shadows = [RecordingInstallSession::class])
+    @Test fun disconnectedVpnAllowsVerifiedBytesToBeSubmittedToAndroid() = kotlinx.coroutines.runBlocking {
+        val update = AppUpdate(UpdateSource.GITHUB, "99.0.0")
+        val prefs = UpdatePreferences(app)
+        AppUpdates(app).select(update.source)
+        prefs.setAutoInstall(update.source, true)
+        prefs.detected(update.source, update)
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
+        val apk = java.io.File(app.cacheDir, "verified.apk")
+        val content = byteArrayOf(7, 17, 27)
+        apk.writeBytes(content)
+        RecordingInstallSession.bytes.reset()
+        try {
+            VpnRuntimeState.update(VpnConnectionState.CONNECTED)
+            assertFalse(submitAutomaticUpdate(app, update) { error("Downloaded while VPN is connected") })
+            VpnRuntimeState.update(VpnConnectionState.DISCONNECTED)
+            assertTrue(submitAutomaticUpdate(app, update) { apk })
+            assertArrayEquals(content, RecordingInstallSession.bytes.toByteArray())
+            val callback = shadowOf(app).broadcastIntents.single {
+                it.component?.className == UpdateInstallReceiver::class.java.name
+            }
+            assertEquals(update.version, callback.getStringExtra("version"))
+            assertEquals(update.source.name, callback.getStringExtra("source"))
+        } finally {
+            VpnRuntimeState.update(VpnConnectionState.DISCONNECTED)
+            apk.delete()
+        }
+    }
+
     @Test fun backgroundDownloadRequiresChannelConsentAndRechecksBeforeInstall() = kotlinx.coroutines.runBlocking {
         val prefs = UpdatePreferences(app)
         shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
@@ -174,18 +220,21 @@ class UpdateNotificationsTest {
         UpdateNotifications.show(app, update, 1000)
         val notification = shadowOf(notifications).getNotification(UPDATE_NOTIFICATION_ID)
         assertNotNull(notification)
-        assertEquals(3, notification.actions.size)
-        val notes = shadowOf(notification.actions[0].actionIntent).savedIntent
+        fun action(label: Int): Intent {
+            val button = notification.actions.single { it.title == app.uiText(label) }
+            return shadowOf(button.actionIntent).savedIntent
+        }
+        val notes = action(R.string.update_changelog)
         assertEquals(Intent.ACTION_VIEW, notes.action)
         assertEquals("https://github.com/andre487/AndroidMegaProxy/releases/tag/v0.1.2", notes.dataString)
         val open = shadowOf(notification.contentIntent).savedIntent
         assertEquals(OPEN_UPDATES_ACTION, open.action)
         assertEquals(MainActivity::class.java.name, open.component!!.className)
-        UpdateActionReceiver().onReceive(app, shadowOf(notification.actions[1].actionIntent).savedIntent)
+        UpdateActionReceiver().onReceive(app, action(R.string.update_skip))
         assertNull(shadowOf(notifications).getNotification(UPDATE_NOTIFICATION_ID))
         assertFalse(UpdatePreferences(app).shouldNotify(update, UPDATE_REMINDER_INTERVAL * 2))
         assertTrue(UpdatePreferences(app).shouldNotify(update.copy(version = "0.1.3"), 1001))
-        UpdateActionReceiver().onReceive(app, shadowOf(notification.actions[2].actionIntent).savedIntent)
+        UpdateActionReceiver().onReceive(app, action(R.string.update_disable))
         assertFalse(UpdatePreferences(app).automatic)
         assertNull(scheduler.getPendingJob(UPDATE_JOB_ID))
     }

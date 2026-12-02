@@ -34,25 +34,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_RUN_ATTEMPT" == 1 ]] || exit 0
-            previous=refs/remotes/origin/published/github-nightly
-            if git show-ref --verify --quiet "$previous"; then
-              manifest=$(git show "$previous:nightly.json")
-              published=$(jq -er .sha <<< "$manifest")
-              [[ "$published" != "$GITHUB_SHA" ]] || exit 0
-              git merge-base --is-ancestor "$published" "$GITHUB_SHA"
-              published_at=$(jq -er .published <<< "$manifest")
-              [[ ${published_at:0:10} != "$(date -u +%F)" ]] || exit 0
-              echo "previous=$published" >> "$GITHUB_OUTPUT"
-            fi
-            ready=$(bash scripts/nightly-ci-ready.sh)
-            if [[ "$ready" != true ]]; then
-              echo "Waiting for successful main push CI for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            echo "height=$(git rev-list --first-parent --count HEAD)" >> "$GITHUB_OUTPUT"
+            bash scripts/plan-nightly.sh
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "build=true" >> "$GITHUB_OUTPUT"
 
   release:
     needs: plan
@@ -220,25 +205,7 @@ jobs:
         env:
           HEIGHT: ${{ needs.plan.outputs.height }}
           GH_TOKEN: ${{ github.token }}
-        run: |
-          ready=$(bash scripts/nightly-ci-ready.sh)
-          [[ "$ready" == true ]] || { echo "Main CI no longer qualifies $GITHUB_SHA" >&2; exit 1; }
-          version=$(sed -nE 's/^[[:space:]]*versionName = "([0-9.]+)"$/\1/p' app/build.gradle.kts)
-          [[ -n "$version" ]]
-          blob=$(jq -n --arg version "$version-n$HEIGHT" --arg sha "$GITHUB_SHA" \
-            --arg published "$(date -u +%F)" --arg run "$GITHUB_RUN_ID" \
-            '{version:$version, sha:$sha, published:$published, run:$run}' | git hash-object -w --stdin)
-          notes=$(git hash-object -w "$RUNNER_TEMP/CHANGELOG.md")
-          tree=$(printf '100644 blob %s\tnightly.json\n100644 blob %s\tCHANGELOG.md\n' "$blob" "$notes" | git mktree)
-          parents=()
-          previous=refs/remotes/origin/published/github-nightly
-          if git show-ref --verify --quiet "$previous"; then parents=(-p "$previous"); fi
-          commit=$(git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
-            commit-tree "$tree" "${parents[@]}" -m "Publish Nightly $GITHUB_SHA")
-          git push origin "$commit:refs/heads/published/github-nightly"
-          cat "$RUNNER_TEMP/CHANGELOG.md" >> "$GITHUB_STEP_SUMMARY"
-          echo >> "$GITHUB_STEP_SUMMARY"
-          echo "Signed Nightly APKs are available in [this run's artifacts]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID#artifacts) for 30 days." >> "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/publish-nightly-index.sh
 
       - name: Publish GitHub Release
         if: github.event_name == 'push'

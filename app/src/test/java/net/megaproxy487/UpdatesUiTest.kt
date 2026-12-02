@@ -147,7 +147,7 @@ class UpdatesUiTest : MainUiTestBase() {
     }
 
     @org.robolectric.annotation.Config(sdk = [26, 35])
-    @Test fun explainsWhenAutomaticInstallationIsBlockedOrPaused() {
+    @Test fun explainsWhenNotificationsBlockAutomaticInstallation() {
         val source = UpdateSource.GITHUB
         val candidate = AppUpdate(source, "99.0.0")
         val prefs = UpdatePreferences(activity)
@@ -164,7 +164,16 @@ class UpdatesUiTest : MainUiTestBase() {
             compose.runOnIdle { prefs.awaitingConfirmation(candidate, 42); model.refresh() }
         }
         node(R.string.update_auto_blocked).assertExists()
-        compose.runOnIdle { model.automatic(false) }
+    }
+
+    @Test fun explainsPausedInstallationAndHowToEnableIt() {
+        val source = UpdateSource.GITHUB
+        org.robolectric.Shadows.shadowOf(activity.packageManager).setCanRequestPackageInstalls(true)
+        val model = UpdatesViewModel(activity.application)
+        model.select(source)
+        model.setAutoInstall(source, true)
+        model.automatic(false)
+        content { UpdatesScreen(activity, {}, model) }
         node(R.string.update_auto_paused).assertExists()
         compose.runOnIdle { model.setAutoInstall(source, false) }
         node(R.string.update_auto_requires_checks).assertExists()
@@ -197,8 +206,9 @@ class UpdatesUiTest : MainUiTestBase() {
     }
 
     @Test fun fdroidOffersStoreInsteadOfApkDownload() {
+        var downloads = 0
         val model = UpdatesViewModel(activity.application, checkUpdate = { AppUpdate(it, "0.1.2") },
-            downloadUpdate = { error("Must not download") })
+            downloadUpdate = { downloads++; java.io.File(activity.cacheDir, "unexpected.apk") })
         model.select(UpdateSource.FDROID)
         content { UpdatesScreen(activity, {}, model) }
         node(R.string.update_check).performScrollTo().performClick()
@@ -210,8 +220,9 @@ class UpdatesUiTest : MainUiTestBase() {
             assertEquals(FDROID_APP_URL, intent.data.toString())
             assertNull(intent.`package`)
             model.download()
-            assertNull(model.apk)
         }
+        compose.waitUntil { !model.busy }
+        compose.runOnIdle { assertEquals(0, downloads) }
     }
     @Test fun nightlyDialogOpensDetectedBuildChangelogAndKeepsUpdatePending() {
         val sha = "a".repeat(40)
