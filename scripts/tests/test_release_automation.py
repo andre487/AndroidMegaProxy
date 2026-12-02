@@ -1,5 +1,7 @@
+import contextlib
 import copy
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -24,6 +26,116 @@ GENERATED = {"store": NOTES, "github": NOTES}
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_nightly_lists_main_changes_with_first_parent_diff_and_verified_pr_links(
+        self,
+    ):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            contextlib.chdir(tmp),
+            patch.dict(os.environ, {"GITHUB_REPOSITORY": "owner/repo"}),
+        ):
+
+            def git(*args):
+                return m.command("git", *args)
+
+            def commit(path, subject):
+                Path(path).write_text(subject)
+                git("add", path)
+                git("commit", "-qm", subject)
+                return git("rev-parse", "HEAD")
+
+            git("init", "-qb", "main")
+            git("config", "user.name", "fixture")
+            git("config", "user.email", "fixture@example.invalid")
+            base = commit("base", "Base")
+            git("tag", "v1.0.0")
+            direct = commit("direct", "Direct change referring to #99")
+            git("switch", "-qc", "feature")
+            inner = commit("feature", "Feature implementation")
+            git("switch", "-q", "main")
+            git("merge", "--no-ff", "-qm", "Merge feature", "feature")
+            merge = git("rev-parse", "HEAD")
+            squash = commit("squash", "Squashed change")
+
+            def pulls(path):
+                sha = path.split("/")[1]
+                if sha == direct:
+                    return []
+                return [
+                    {
+                        "base": {"ref": "main", "repo": {"full_name": "owner/repo"}},
+                        "merge_commit_sha": sha,
+                        "merged_at": "2026-01-01",
+                        "title": "Feature",
+                        "number": 42 if sha == merge else 43,
+                    }
+                ]
+
+            with (
+                patch.object(m, "api", side_effect=pulls),
+                patch.object(
+                    m, "request_release_notes", return_value="Updates the fixture."
+                ) as explain,
+            ):
+                notes = m.nightly_changelog(None, "HEAD")
+                self.assertIn(f"/compare/{base}...{squash}", notes)
+                self.assertIn(f"Direct commit · [`{direct[:8]}", notes)
+                self.assertNotIn(inner, notes)
+                self.assertIn(f"/pull/42)", notes)
+                self.assertIn(f"/commit/{merge}", notes)
+                self.assertIn(f"/pull/43)", notes)
+                self.assertEqual(3, notes.count("Updates the fixture."))
+                self.assertEqual(
+                    [direct, merge, squash], [c.args[2] for c in explain.call_args_list]
+                )
+                self.assertIn(
+                    "+Feature implementation",
+                    json.loads(explain.call_args_list[1].args[0])["diff"],
+                )
+                self.assertNotIn(direct, m.nightly_changelog(merge, "HEAD"))
+                explain.reset_mock()
+                self.assertIn("same commit", m.nightly_changelog(squash, "HEAD"))
+                explain.assert_not_called()
+
+    def test_nightly_requests_one_english_technical_summary(self):
+        response = {
+            "status": "completed",
+            "output": [
+                {
+                    "type": "message",
+                    "content": [
+                        {
+                            "type": "output_text",
+                            "text": json.dumps(
+                                {
+                                    "summary": "Preserves pending updates across rotation."
+                                }
+                            ),
+                        }
+                    ],
+                }
+            ],
+        }
+        with (
+            patch.dict(
+                os.environ,
+                {"OPENAI_API_KEY": "fixture", "OPENAI_RELEASE_MODEL": "fixture"},
+            ),
+            patch.object(m.urllib.request, "build_opener") as opener,
+        ):
+            opener.return_value.open.return_value.__enter__.return_value = io.BytesIO(
+                json.dumps(response).encode()
+            )
+            self.assertEqual(
+                "Preserves pending updates across rotation.",
+                m.request_release_notes("diff", "base", "head", nightly=True),
+            )
+            payload = json.loads(opener.return_value.open.call_args.args[0].data)
+            self.assertIn("English sentence", payload["instructions"])
+            self.assertEqual(
+                ["summary"], payload["text"]["format"]["schema"]["required"]
+            )
+
     def test_authenticated_notes_request_rejects_redirects(self):
         request = urllib.request.Request(
             "https://api.openai.com/v1/responses",

@@ -27,6 +27,7 @@ Local emulator runs with `scripts/run-without-debugging.sh` or `scripts/debug-an
 | `uv run manage.py test` | Runs `native tests` and `android checks`; excludes Python, Docker integration and emulator tests. |
 | `uv run manage.py android debug` | Builds `app/build/outputs/apk/debug/app-debug.apk`. |
 | `uv run manage.py release prepare --version 0.1.2` | Generates EN/RU notes, increments the version and creates a release PR (requires API/token setup). |
+| `uv run manage.py release nightly-notes --previous SHA --ref HEAD --output CHANGELOG.md` | Writes English technical notes for main using GitHub PR metadata and the configured release model. Without a previous SHA, starts after the nearest stable tag on main. |
 | `uv run manage.py release preview --version 1.1.3 --ref v1.1.3` | Previews concise EN/RU GitHub and F-Droid notes for an explicit Git range without publishing. |
 | `uv run manage.py release finish --version 0.1.2 --pr 123 --head FULL_SHA` | Requires full CI, merges the specified PR head or accepts an existing squash merge, and tags the verified result. |
 | `uv run manage.py release virus-total` | Scan signed APKs in `dist/release` (or `--artifacts PATH`); requires `VIRUSTOTAL_API_KEY`, blocks on detections/API failures. |

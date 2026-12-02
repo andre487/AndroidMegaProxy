@@ -319,6 +319,24 @@ def finish(version, pr, head):
 
 
 @release.command()
+@click.option("--previous")
+@click.option("--ref", default="HEAD")
+@click.option("--output", type=click.Path(path_type=pathlib.Path), required=True)
+def nightly_notes(previous, ref, output):
+    """Write an English technical changelog for the Nightly build."""
+    args = ["--previous", previous] if previous else []
+    script(
+        "release_automation.py",
+        "nightly-notes",
+        "--ref",
+        ref,
+        "--output",
+        output,
+        *args,
+    )
+
+
+@release.command()
 def artifacts():
     """Build signed release APKs and checksums."""
     run(ROOT / "scripts/build-release-apks.sh")

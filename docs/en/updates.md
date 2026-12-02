@@ -78,6 +78,8 @@ an up-to-date result. Network/API failures never silently switch the source to G
 
 Under **GitHub update channel**, **Stable** (default) tracks stable releases. Choose **main** to receive development builds. Both channels update the installed app in place and retain profiles. Switching back to Stable waits for a newer stable version. Choosing F-Droid hides the GitHub channel setting.
 
+Read the [latest English Nightly changelog](https://github.com/andre487/AndroidMegaProxy/blob/published/github-main/CHANGELOG.md) or open the summary of a particular build in GitHub Actions.
+
 Nightly APKs are retained as Actions artifacts for 30 days. After download confirmation, nightly.link directs the app to the archive. MegaProxy verifies its SHA-256 against GitHub before opening it. An expired or deleted build is shown as unavailable until another build is published.
 
 Both GitHub channels preserve the installed APK variant:

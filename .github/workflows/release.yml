@@ -22,6 +22,7 @@ jobs:
     outputs:
       build: ${{ steps.plan.outputs.build }}
       height: ${{ steps.plan.outputs.height }}
+      previous: ${{ steps.plan.outputs.previous }}
     steps:
       - uses: actions/checkout@v6
         if: github.event_name == 'schedule'
@@ -39,6 +40,7 @@ jobs:
               git merge-base --is-ancestor "$published" "$GITHUB_SHA"
               published_at=$(jq -er .published <<< "$manifest")
               [[ ${published_at:0:10} != "$(date -u +%F)" ]] || exit 0
+              echo "previous=$published" >> "$GITHUB_OUTPUT"
             fi
             echo "height=$(git rev-list --first-parent --count HEAD)" >> "$GITHUB_OUTPUT"
           fi
@@ -47,6 +49,9 @@ jobs:
   release:
     needs: plan
     if: needs.plan.outputs.build == 'true' && (github.event_name != 'schedule' || github.run_attempt == 1)
+    permissions:
+      contents: write
+      pull-requests: read
     name: Build and publish signed Android artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -72,6 +77,15 @@ jobs:
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
           version: "0.13.8"
+
+      - name: Generate technical Nightly changelog
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_RELEASE_MODEL: ${{ vars.OPENAI_RELEASE_MODEL || secrets.OPENAI_RELEASE_MODEL }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+        run: uv run --locked manage.py release nightly-notes --previous "$PREVIOUS" --ref "$GITHUB_SHA" --output "$RUNNER_TEMP/CHANGELOG.md"
 
       - name: Install Android SDK components
         run: |
@@ -202,13 +216,16 @@ jobs:
           blob=$(jq -n --arg version "$version-main.$HEIGHT" --arg sha "$GITHUB_SHA" \
             --arg published "$(date -u +%F)" --arg run "$GITHUB_RUN_ID" \
             '{version:$version, sha:$sha, published:$published, run:$run}' | git hash-object -w --stdin)
-          tree=$(printf '100644 blob %s\tnightly.json\n' "$blob" | git mktree)
+          notes=$(git hash-object -w "$RUNNER_TEMP/CHANGELOG.md")
+          tree=$(printf '100644 blob %s\tnightly.json\n100644 blob %s\tCHANGELOG.md\n' "$blob" "$notes" | git mktree)
           parents=()
           previous=refs/remotes/origin/published/github-main
           if git show-ref --verify --quiet "$previous"; then parents=(-p "$previous"); fi
           commit=$(git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
             commit-tree "$tree" "${parents[@]}" -m "Publish Nightly $GITHUB_SHA")
           git push origin "$commit:refs/heads/published/github-main"
+          cat "$RUNNER_TEMP/CHANGELOG.md" >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
           echo "Signed Nightly APKs are available in [this run's artifacts]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID#artifacts) for 30 days." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish GitHub Release
