@@ -57,17 +57,21 @@ internal suspend fun runCloudflareSpeedCheck(
             continuation.invokeOnCancellation { cancelNative() }
             executor.execute {
                 val error = try {
-                    nativeCall { native.run(object : SpeedNetwork {
-                        override fun bind(fd: Long): Boolean {
-                            if (fd !in 0..Int.MAX_VALUE.toLong()) return false
-                            return try {
-                                ParcelFileDescriptor.fromFd(fd.toInt()).use { network.bindSocket(it.fileDescriptor) }
-                                true
-                            } catch (_: Exception) { false }
-                        }
-                        override fun resolve(host: String): String =
-                            network.getAllByName(host).mapNotNull { it.hostAddress }.joinToString("\n")
-                    }, preferredProtocol, megabytes.toLong(), reporter(true), reporter(false)) }
+                    nativeCall {
+                        native.run(object : SpeedNetwork {
+                            override fun bind(fd: Long): Boolean {
+                                if (fd !in 0..Int.MAX_VALUE.toLong()) {
+                                    return false
+                                }
+                                return try {
+                                    ParcelFileDescriptor.fromFd(fd.toInt()).use { network.bindSocket(it.fileDescriptor) }
+                                    true
+                                } catch (_: Exception) { false }
+                            }
+                            override fun resolve(host: String): String =
+                                network.getAllByName(host).mapNotNull { it.hostAddress }.joinToString("\n")
+                        }, preferredProtocol, megabytes.toLong(), reporter(true), reporter(false))
+                    }
                     null
                 } catch (error: Exception) { error }
                 continuation.resume(error)
