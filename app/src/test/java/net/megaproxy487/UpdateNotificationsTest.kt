@@ -64,6 +64,76 @@ class UpdateNotificationsTest {
         assertNull(shadowOf(notifications).getNotification(UPDATE_NOTIFICATION_ID))
     }
 
+    @Config(sdk = [26])
+    @Test fun olderAndroidSkipsApkDownloadWhenNotificationsAreBlocked() = kotlinx.coroutines.runBlocking {
+        val prefs = UpdatePreferences(app)
+        val update = AppUpdate(UpdateSource.GITHUB, "99.0.0")
+        AppUpdates(app).select(update.source)
+        prefs.setAutoInstall(update.source, true)
+        prefs.detected(update.source, update)
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
+        shadowOf(notifications).setNotificationsEnabled(false)
+        assertFalse(submitAutomaticUpdate(app, update) { error("Cannot present confirmation") })
+        assertEquals(update, prefs.pending())
+    }
+
+    @Test fun newerAndroidRemembersWhichDownloadNeedsConfirmationWhenNotificationsAreBlocked() = kotlinx.coroutines.runBlocking {
+        val prefs = UpdatePreferences(app)
+        val update = AppUpdate(UpdateSource.GITHUB_NIGHTLY, "99.0.0-n12")
+        AppUpdates(app).select(update.source)
+        prefs.setAutoInstall(update.source, true)
+        prefs.detected(update.source, update)
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
+        shadowOf(notifications).setNotificationsEnabled(false)
+        var downloads = 0
+        suspend fun downloadAndStop(candidate: AppUpdate): java.io.File {
+            downloads++
+            prefs.detected(candidate.source, null)
+            return java.io.File(app.cacheDir, "unused.apk")
+        }
+        assertFalse(submitAutomaticUpdate(app, update, ::downloadAndStop))
+        prefs.detected(update.source, update)
+        val installer = app.packageManager.packageInstaller
+        val id = installer.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+        UpdateInstallReceiver().onReceive(app, confirmation(update, id))
+        assertNull(installer.getSessionInfo(id))
+        assertFalse(submitAutomaticUpdate(app, update, ::downloadAndStop))
+        assertEquals(1, downloads)
+        assertEquals(update, prefs.pending())
+        val next = update.copy(version = "99.0.0-n13")
+        prefs.detected(next.source, next)
+        assertFalse(submitAutomaticUpdate(app, next, ::downloadAndStop))
+        assertEquals(2, downloads)
+    }
+
+    private fun confirmation(update: AppUpdate, id: Int) = Intent()
+        .putExtra("source", update.source.name).putExtra("version", update.version)
+        .putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+        .putExtra(PackageInstaller.EXTRA_SESSION_ID, id)
+        .putExtra(Intent.EXTRA_INTENT, Intent("test.SYSTEM_CONFIRM"))
+
+    @Test fun dismissingInstallConfirmationAbandonsOnlyItsSessionAndAllowsReminderAfterAWeek() {
+        val update = AppUpdate(UpdateSource.GITHUB, "99.0.0")
+        val prefs = UpdatePreferences(app)
+        AppUpdates(app).select(update.source)
+        prefs.setAutoInstall(update.source, true)
+        prefs.detected(update.source, update)
+        val installer = app.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        val id = installer.createSession(params)
+        val other = installer.createSession(params)
+        val receiver = UpdateInstallReceiver()
+        receiver.onReceive(app, confirmation(update, id))
+        val notice = shadowOf(notifications).getNotification(UPDATE_NOTIFICATION_ID)
+        receiver.onReceive(app, shadowOf(notice.deleteIntent).savedIntent)
+        assertNull(installer.getSessionInfo(id))
+        assertNotNull(installer.getSessionInfo(other))
+        assertNull(prefs.pending())
+        val nextWeek = System.currentTimeMillis() + UPDATE_REMINDER_INTERVAL
+        assertEquals(update, prefs.pending(nextWeek))
+        assertTrue(prefs.shouldNotify(update, nextWeek))
+    }
+
     @Test fun backgroundDownloadRequiresChannelConsentAndRechecksBeforeInstall() = kotlinx.coroutines.runBlocking {
         val prefs = UpdatePreferences(app)
         shadowOf(app.packageManager).setCanRequestPackageInstalls(true)

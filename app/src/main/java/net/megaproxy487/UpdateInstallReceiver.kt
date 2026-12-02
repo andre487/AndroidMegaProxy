@@ -18,6 +18,8 @@ import kotlinx.coroutines.withContext
 import net.megaproxy487.vpn.VpnConnectionState
 import net.megaproxy487.vpn.VpnRuntimeState
 
+private const val DISMISS_CONFIRMATION = "net.megaproxy487.DISMISS_INSTALL_CONFIRMATION"
+
 internal fun cancelAutomaticInstall(context: Context) {
     val installer = context.packageManager.packageInstaller
     for (session in installer.mySessions.filter { it.appPackageName == context.packageName && it.isSealed }) {
@@ -34,6 +36,7 @@ internal suspend fun submitAutomaticUpdate(
     val prefs = UpdatePreferences(context)
     fun eligible(): Boolean {
         if (!prefs.autoInstall(update.source) || VpnRuntimeState.connection.value != VpnConnectionState.DISCONNECTED) return false
+        if ((Build.VERSION.SDK_INT < 31 || prefs.needsInstallConfirmation(update)) && !UpdateNotifications.enabled(context)) return false
         val pending = prefs.pending() ?: return false
         return pending.source == update.source && pending.version == update.version && context.packageManager.canRequestPackageInstalls()
     }
@@ -42,7 +45,13 @@ internal suspend fun submitAutomaticUpdate(
         val installer = context.packageManager.packageInstaller
         val pending = installer.mySessions.filter { it.appPackageName == context.packageName && it.isSealed }
         val label = "${context.applicationInfo.loadLabel(context.packageManager)} ${update.version}"
-        if (pending.any { it.appLabel?.toString() == label }) return@withContext true
+        val existing = pending.firstOrNull { it.appLabel?.toString() == label }
+        if (existing != null) {
+            if (!prefs.awaitingSession(update, existing.sessionId) || !prefs.shouldNotify(update, System.currentTimeMillis())) return@withContext true
+            val manager = context.getSystemService(NotificationManager::class.java)
+            if (manager.activeNotifications.any { it.id == UPDATE_NOTIFICATION_ID && it.notification.deleteIntent != null }) return@withContext true
+            // Android can remove a notification without delivering its delete intent.
+        }
         if (pending.isNotEmpty()) cancelAutomaticInstall(context)
         val apk = download(update)
         if (!eligible()) return@withContext false
@@ -81,26 +90,41 @@ class UpdateInstallReceiver : BroadcastReceiver() {
         val version = intent.getStringExtra("version") ?: return
         val prefs = UpdatePreferences(context)
         if (!prefs.automatic || !prefs.autoInstall(source) || AppUpdates(context).source() != source) return
+        val id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+        fun abandon() {
+            if (id >= 0) try { context.packageManager.packageInstaller.abandonSession(id) } catch (_: SecurityException) { /* Already finalized. */ }
+        }
+        if (intent.action == DISMISS_CONFIRMATION) {
+            val update = prefs.pending()?.takeIf { it.version == version && it.source == source }
+            if (id >= 0 && update != null) prefs.dismissConfirmation(update, id)
+            abandon()
+            return
+        }
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_SUCCESS -> UpdateNotifications.cancel(context)
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val update = prefs.pending()?.takeIf { it.version == version && it.source == source } ?: return
                 val confirm = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java) ?: return
-                val id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+                if (id < 0) return
+                prefs.awaitingConfirmation(update, id)
                 val manager = context.getSystemService(NotificationManager::class.java)
                 manager.createNotificationChannel(NotificationChannel(UPDATE_NOTIFICATION_CHANNEL,
                     context.uiText(R.string.updates), NotificationManager.IMPORTANCE_DEFAULT))
                 if (!UpdateNotifications.enabled(context)) {
-                    if (id >= 0) runCatching { context.packageManager.packageInstaller.abandonSession(id) }
+                    abandon()
                     return
                 }
                 val action = PendingIntent.getActivity(context, id, confirm,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                val dismiss = PendingIntent.getBroadcast(context, id,
+                    Intent(context, UpdateInstallReceiver::class.java).setAction(DISMISS_CONFIRMATION)
+                        .putExtra("source", source.name).putExtra("version", version)
+                        .putExtra(PackageInstaller.EXTRA_SESSION_ID, id), PendingIntent.FLAG_IMMUTABLE)
                 val notification = NotificationCompat.Builder(context, UPDATE_NOTIFICATION_CHANNEL)
                     .setSmallIcon(R.drawable.ic_vpn_notification)
                     .setContentTitle(context.uiText(R.string.update_available, update.version))
                     .setContentText(context.uiText(R.string.update_confirm_install))
-                    .setContentIntent(action).setAutoCancel(true)
+                    .setContentIntent(action).setDeleteIntent(dismiss).setAutoCancel(true)
                     .apply {
                         update.changelogUrl?.let { url ->
                             val notes = PendingIntent.getActivity(context, id, Intent(Intent.ACTION_VIEW, Uri.parse(url)),
@@ -108,7 +132,10 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                             addAction(0, context.uiText(R.string.update_changelog), notes)
                         }
                     }.build()
-                try { manager.notify(UPDATE_NOTIFICATION_ID, notification) } catch (_: SecurityException) { }
+                try {
+                    manager.notify(UPDATE_NOTIFICATION_ID, notification)
+                    prefs.notified(update, System.currentTimeMillis())
+                } catch (_: SecurityException) { abandon() }
             }
             else -> prefs.pending()?.takeIf { it.version == version && it.source == source }?.let { UpdateNotifications.show(context, it) }
         }

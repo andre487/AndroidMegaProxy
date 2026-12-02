@@ -92,10 +92,31 @@ internal class UpdatePreferences(private val context: Context) {
         return update
     }
 
+    fun needsInstallConfirmation(update: AppUpdate) =
+        prefs.getString("confirm_version_${update.source.name}", null) == update.version
+
+    fun awaitingConfirmation(update: AppUpdate, sessionId: Int) {
+        prefs.edit().putString("confirm_version_${update.source.name}", update.version)
+            .putInt("confirm_session", sessionId).apply()
+    }
+
+    fun awaitingSession(update: AppUpdate, sessionId: Int) =
+        needsInstallConfirmation(update) && sessionId == prefs.getInt("confirm_session", -1)
+
+    fun dismissConfirmation(update: AppUpdate, sessionId: Int) {
+        if (!awaitingSession(update, sessionId)) return
+        snooze(update, System.currentTimeMillis())
+        prefs.edit().remove("confirm_session").apply()
+    }
+
     fun remindLater(update: AppUpdate, now: Long = System.currentTimeMillis()) {
+        snooze(update, now)
+        if (autoInstall(update.source)) cancelAutomaticInstall(context)
+    }
+
+    private fun snooze(update: AppUpdate, now: Long) {
         prefs.edit().putString("dialog_key", key(update)).putLong("dialog_after", now + UPDATE_REMINDER_INTERVAL)
             .putString("notified", key(update)).putLong("notified_at", now).apply()
-        if (autoInstall(update.source)) cancelAutomaticInstall(context)
     }
 
     fun shouldNotify(update: AppUpdate, now: Long): Boolean = automatic && shouldNotifyUpdate(

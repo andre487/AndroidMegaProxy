@@ -178,7 +178,7 @@ Use `--previous v1.1.1` only to override that selection explicitly.
 
 ## Nightly builds
 
-At 03:17 UTC the release workflow compares the scheduled main commit with the last published commit on `published/github-nightly`. An unchanged SHA skips the signing job. The next daily run picks up changes after a failure or a missed schedule. After a successful scan, upload one ZIP artifact per ABI with 30-day retention. Once all uploads succeed, publish the run ID, version, UTC date and built SHA in `nightly.json` on the index branch. Allow the workflow token to create and fast-forward this branch. Nightlies create no tags or GitHub Releases.
+At 03:17 UTC the release workflow compares the scheduled main commit with the last published commit on `published/github-nightly`. An unchanged SHA skips the signing job. The candidate must also have a completed, successful push run of ci.yml on main for that exact SHA. The workflow checks this before building and again before publishing the index. A missing, pending, or failed run leaves the previous index in place. The next daily run picks up changes after a failure or a missed schedule. After a successful scan, upload one ZIP artifact per ABI with 30-day retention. Once all uploads succeed, publish the run ID, version, UTC date and built SHA in `nightly.json` on the index branch. Allow the workflow token to create and fast-forward this branch. Nightlies create no tags or GitHub Releases.
 
 For first-parent height H the Nightly build is named `X.Y.Z-nH` and uses base `2H + 1`. A subsequent stable release uses the next merge height and keeps the ABI offsets. Both channels share the package ID and release signing certificate.
 
