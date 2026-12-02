@@ -499,7 +499,7 @@
     <string name="update_ready">The APK has been downloaded and checked. Android will verify it during installation.</string>
     <string name="update_install_permission">If prompted, allow installs from MegaProxy, then return and tap Install update again.</string>
     <string name="update_install">Install update</string>
-    <string name="update_github_consent">Download from GitHub without F-Droid review? Continue only if you trust this source. Installation requires a separate confirmation.</string>
+    <string name="update_github_consent">Download the stable release directly from GitHub? This channel operates independently of F-Droid. MegaProxy checks the SHA-256 from GitHub and the APK signature before installation.</string>
     <string name="update_automatic">Check for updates automatically</string>
     <string name="update_notifications_disabled">Notifications are disabled. Allow them to receive update reminders.</string>
     <string name="update_allow_notifications">Allow notifications</string>

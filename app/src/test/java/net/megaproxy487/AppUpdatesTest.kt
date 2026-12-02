@@ -19,6 +19,21 @@ class AppUpdatesTest {
         }
     }
 
+    @Test fun requestsAndRedirectsStayWithinTheSelectedChannel() {
+        val hosts = setOf("f-droid.org", "api.github.com", "github.com", "release-assets.githubusercontent.com",
+            "nightly.link", "productionresultssa9.blob.core.windows.net", "github.com.example.com")
+        for (source in UpdateSource.entries) {
+            val metadataHost = if (source == UpdateSource.FDROID) "f-droid.org" else "api.github.com"
+            assertEquals(setOf(metadataHost), hosts.filter { updateHostAllowed(source, false, it) }.toSet())
+            val downloadHosts = when (source) {
+                UpdateSource.FDROID -> emptySet()
+                UpdateSource.GITHUB -> setOf("github.com", "release-assets.githubusercontent.com")
+                UpdateSource.GITHUB_NIGHTLY -> setOf("nightly.link", "productionresultssa9.blob.core.windows.net")
+            }
+            assertEquals(downloadHosts, hosts.filter { updateHostAllowed(source, true, it) }.toSet())
+        }
+    }
+
     private fun github(tag: String = "v0.1.2"): JSONObject = JSONObject().apply {
         put("tag_name", tag); put("draft", false); put("prerelease", false)
         put("assets", JSONArray().put(JSONObject().apply {

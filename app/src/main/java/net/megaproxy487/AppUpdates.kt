@@ -199,7 +199,7 @@ internal class AppUpdates(private val context: Context) {
     }
 
     suspend fun check(source: UpdateSource): AppUpdate? = withContext(Dispatchers.IO) {
-        fun metadata(url: String, raw: Boolean = false) = request(url, raw = raw) { connection ->
+        fun metadata(url: String, raw: Boolean = false) = request(url, source, raw = raw) { connection ->
             if (connection.responseCode == 404 || connection.responseCode == 410)
                 throw UiException(if (source == UpdateSource.GITHUB_NIGHTLY) R.string.update_nightly_unavailable else R.string.update_not_published)
             if (connection.responseCode == 429 || connection.responseCode in 500..599)
@@ -237,7 +237,7 @@ internal class AppUpdates(private val context: Context) {
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             val nightly = update.source == UpdateSource.GITHUB_NIGHTLY
-            request(requireNotNull(update.apkUrl), nightly = nightly) { connection ->
+            request(requireNotNull(update.apkUrl), update.source, download = true) { connection ->
                 if (nightly && connection.responseCode in listOf(404, 410)) throw UiException(R.string.update_nightly_unavailable)
                 require(connection.responseCode == 200)
                 connection.inputStream.use { input ->
@@ -284,15 +284,21 @@ internal class AppUpdates(private val context: Context) {
 
 private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
 
-// GitHub release assets redirect to its CDN. Only HTTPS redirects on these exact hosts are allowed.
-private fun <T> request(url: String, nightly: Boolean = false, raw: Boolean = false, read: (HttpURLConnection) -> T): T {
+internal fun updateHostAllowed(source: UpdateSource, download: Boolean, host: String?): Boolean = when (source) {
+    UpdateSource.FDROID -> !download && host == "f-droid.org"
+    UpdateSource.GITHUB -> if (download) host == "github.com" || host == "release-assets.githubusercontent.com"
+        else host == "api.github.com"
+    UpdateSource.GITHUB_NIGHTLY -> if (download) host == "nightly.link" ||
+        host.orEmpty().matches(Regex("productionresults[a-z0-9]+\\.blob\\.core\\.windows\\.net"))
+        else host == "api.github.com"
+}
+
+private fun <T> request(url: String, source: UpdateSource, download: Boolean = false, raw: Boolean = false, read: (HttpURLConnection) -> T): T {
     var current = url
     repeat(6) {
         val uri = URI(current)
         require(uri.scheme == "https" && uri.userInfo == null && (uri.port == -1 || uri.port == 443))
-        if (nightly) {
-            require(uri.host == "nightly.link" || uri.host.orEmpty().matches(Regex("productionresults[a-z0-9]+\\.blob\\.core\\.windows\\.net")))
-        } else require(uri.host in setOf("api.github.com", "github.com", "release-assets.githubusercontent.com", "f-droid.org"))
+        require(updateHostAllowed(source, download, uri.host))
         val connection = uri.toURL().openConnection() as HttpURLConnection
         try {
             if (raw) connection.setRequestProperty("Accept", "application/vnd.github.raw+json")

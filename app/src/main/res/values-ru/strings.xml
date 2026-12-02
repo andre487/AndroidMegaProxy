@@ -498,7 +498,7 @@
     <string name="update_ready">APK скачан и проверен. Android проверит его при установке.</string>
     <string name="update_install_permission">Если Android попросит, разрешите установку из MegaProxy. Вернитесь и снова нажмите «Установить».</string>
     <string name="update_install">Установить обновление</string>
-    <string name="update_github_consent">Скачать из GitHub без проверки F-Droid? Продолжайте, только если доверяете источнику. Установка потребует отдельного подтверждения.</string>
+    <string name="update_github_consent">Скачать стабильную версию напрямую с GitHub? Этот канал работает независимо от F-Droid. Перед установкой MegaProxy сверит SHA-256 с данными GitHub и проверит подпись APK.</string>
     <string name="update_automatic">Проверять обновления автоматически</string>
     <string name="update_notifications_disabled">Уведомления отключены. Разрешите их, чтобы получать напоминания об обновлениях.</string>
     <string name="update_allow_notifications">Разрешить уведомления</string>
