@@ -10,9 +10,9 @@ import java.io.RandomAccessFile
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 
 object PersistentDiagnosticLog {
     const val DEFAULT_LIMIT_MB = 3
@@ -21,13 +21,9 @@ object PersistentDiagnosticLog {
 
     private const val CURRENT_FILE = "diagnostic.log"
     private const val PREVIOUS_FILE = "diagnostic.1.log"
-    // Native networking can emit diagnostics faster than flash storage can append them.
-    // Keep memory bounded under an error storm; oldest pending diagnostics are expendable.
-    private val executor = ThreadPoolExecutor(
-        1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(2_048),
-        { task -> Thread(task, "megaproxy-diagnostic-log").apply { isDaemon = true } },
-        ThreadPoolExecutor.DiscardOldestPolicy(),
-    )
+    private val queue = DiagnosticLogQueue(Executors.newSingleThreadExecutor { task ->
+        Thread(task, "megaproxy-diagnostic-log").apply { isDaemon = true }
+    }, 2_048)
     private val lock = Any()
     private val revisionCounter = AtomicLong()
     val revision: Long get() = revisionCounter.get()
@@ -52,7 +48,7 @@ object PersistentDiagnosticLog {
     fun write(rawMessage: String) {
         val safeMessage = limiter.filter(PrivacyLogSanitizer.sanitize(rawMessage), SystemClock.elapsedRealtime()) ?: return
         val line = "${Instant.now()} session=$sessionId $safeMessage\n"
-        enqueue {
+        queue.append {
             synchronized(lock) {
                 val logDirectory = directory ?: return@synchronized
                 rotateIfNeeded(logDirectory, line.toByteArray().size.toLong())
@@ -140,7 +136,7 @@ object PersistentDiagnosticLog {
     }
 
     fun clear() {
-        enqueue {
+        queue.control {
             synchronized(lock) {
                 val logDirectory = directory ?: return@synchronized
                 File(logDirectory, CURRENT_FILE).delete()
@@ -162,7 +158,7 @@ object PersistentDiagnosticLog {
     }
 
     private fun enforceLimitAsync() {
-        enqueue {
+        queue.control {
             synchronized(lock) {
                 val logDirectory = directory ?: return@synchronized
                 val segmentLimit = segmentLimitBytes()
@@ -171,10 +167,6 @@ object PersistentDiagnosticLog {
                 revisionCounter.incrementAndGet()
             }
         }
-    }
-
-    private fun enqueue(action: () -> Unit) {
-        executor.execute { runDiagnosticIo(action) }
     }
 
     private fun segmentLimitBytes(): Long = limitMb.toLong() * 1024 * 1024 / 2
@@ -205,6 +197,20 @@ object PersistentDiagnosticLog {
             name.startsWith("kotlinx.") -> name
         else -> "[external]"
     }
+}
+
+/** Bound queued appends while keeping user operations in the same FIFO order. */
+internal class DiagnosticLogQueue(private val worker: Executor, capacity: Int) {
+    private val slots = Semaphore(capacity)
+
+    fun append(action: () -> Unit) {
+        if (!slots.tryAcquire()) return
+        worker.execute {
+            try { runDiagnosticIo(action) } finally { slots.release() }
+        }
+    }
+
+    fun control(action: () -> Unit) = worker.execute { runDiagnosticIo(action) }
 }
 
 /** Bound repetitive traffic/error records after delivering every event to recovery/UI. */

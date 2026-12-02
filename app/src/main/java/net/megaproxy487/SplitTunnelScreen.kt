@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import net.megaproxy487.uiStringResource as stringResource
 import net.megaproxy487.data.ConfigStore
 import net.megaproxy487.data.ConfigWrites
+import net.megaproxy487.data.GlobalSettingsEditor
 import net.megaproxy487.data.ConfigIoDispatcher
 import net.megaproxy487.model.GlobalConnectionSettings
 import net.megaproxy487.vpn.ProxyVpnService
@@ -87,7 +88,7 @@ internal fun SplitTunnelScreen(activity: Activity, onBack: () -> Unit) {
         val affectsActiveRouting = !(settings.routeAllApps && updated.routeAllApps && selectedPackagesOnly)
         val edit = edits.settings(settings, updated)
         settings = updated
-        ConfigWrites.submit("global") {
+        ConfigWrites.submit(GlobalSettingsEditor.SPLIT_TUNNEL) {
             edit.write { store.editGlobalSettings(it) }
             if (ProxyVpnService.isRunning && affectsActiveRouting) store.markPendingReconnect()
         }

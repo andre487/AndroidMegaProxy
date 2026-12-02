@@ -47,6 +47,7 @@ class ProxyVpnService : VpnService() {
     @Volatile private var hostKeyPrompt: PendingIntent? = null
     @Volatile private var failoverNotice: String? = null
     @Volatile private var connectionBlockedForAction = false
+    private var legacyAlwaysOn = LegacyAlwaysOnTracker()
     @Volatile private var reconnectAfterStart = false
     @Volatile private var serviceDestroyed = false
     private var commandStartId = 0
@@ -141,6 +142,19 @@ class ProxyVpnService : VpnService() {
             START_NOT_STICKY else START_STICKY
     }
 
+    private fun refreshAlwaysOnMode(systemAlwaysOnStart: Boolean = false) {
+        // Android starts the selected service with SERVICE_INTERFACE on older releases;
+        // the explicit isAlwaysOn property itself was only added in API 29.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            isAlwaysOnMode = isAlwaysOn || systemAlwaysOnStart
+            isLockdownMode = isLockdownEnabled
+        } else {
+            val status = legacyAlwaysOn.refresh(this, systemAlwaysOnStart)
+            isAlwaysOnMode = status.enabled
+            isLockdownMode = status.lockdown
+        }
+    }
+
     private fun handleCommand(intent: Intent?, startId: Int): Int {
         commandStartId = startId
         fun ignoreCommand(): Int {
@@ -166,13 +180,7 @@ class ProxyVpnService : VpnService() {
             return ignoreCommand()
         }
         val systemAlwaysOnStart = intent?.action == SERVICE_INTERFACE
-        // Android starts the selected service with SERVICE_INTERFACE on older releases;
-        // the explicit isAlwaysOn property itself was only added in API 29.
-        val platformAlwaysOn = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isAlwaysOn
-        // ACTION_REFRESH_STATUS must be allowed to clear a stale true value after the
-        // user disables Always-on in Android Settings.
-        isAlwaysOnMode = platformAlwaysOn || systemAlwaysOnStart
-        isLockdownMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) isLockdownEnabled else false
+        refreshAlwaysOnMode(systemAlwaysOnStart)
         val store = ConfigStore(this)
         if (intent == null && !isAlwaysOnMode && !store.isConnectionDesired()) return ignoreCommand()
         // Android may call the sticky service again with a null intent. Do not replace a
@@ -547,6 +555,8 @@ class ProxyVpnService : VpnService() {
                 configStore.pendingReconnectToken()
             } else null
             runForGeneration(generation) {
+                // A package update can restore the service before Android reports its running VPN mode.
+                refreshAlwaysOnMode()
                 underlyingNetwork?.let { setUnderlyingNetworks(arrayOf(it)) }
                 blockingEvidence.remove(promptProfileId)
                 VpnRuntimeState.updateNetworkWarning(if (storageFailed) uiText(R.string.error_config_storage) else failoverNotice)
@@ -903,6 +913,7 @@ class ProxyVpnService : VpnService() {
         startGeneration.incrementAndGet()
         monitorHandler.post {
             ConfigStore(this).setConnectionDesired(false)
+            legacyAlwaysOn = LegacyAlwaysOnTracker()
             isAlwaysOnMode = false
             isLockdownMode = false
             stopTunnel()

@@ -51,6 +51,7 @@ func (f *dnsFlows) open(udp bool, create func() *dohPacketConn) (net.PacketConn,
 		f.packets = make(map[*dnsFlow]struct{})
 	}
 	packet := &dnsFlow{dohPacketConn: create(), owner: f, udp: udp}
+	packet.onReplyDropped = func() { packet.complete(false) }
 	packet.onClose = func() {
 		f.mu.Lock()
 		delete(f.packets, packet)

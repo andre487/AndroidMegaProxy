@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import net.megaproxy487.vpn.PersistentDiagnosticLog
+import net.megaproxy487.vpn.VpnRuntimeState
 
 class MegaProxyApplication : Application() {
     override fun attachBaseContext(base: Context) {
@@ -17,6 +18,8 @@ class MegaProxyApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashHandler.install(this)
+        // Create the shared state before the first UI snapshot or Always-on service callback.
+        VpnRuntimeState
         CoroutineScope(SupervisorJob() + ConfigIoDispatcher).launch {
             runBackgroundSetup("diagnostic_log") {
                 PersistentDiagnosticLog.initialize(this@MegaProxyApplication, ConfigStore(this@MegaProxyApplication).diagnosticLogLimitMb())

@@ -47,21 +47,22 @@ type dnsReply struct {
 }
 
 type dohPacketConn struct {
-	onClose       func()
-	connectUDP    func(context.Context, string) (net.PacketConn, error)
-	config        config
-	reporter      Reporter
-	connect       func(context.Context, string) (net.Conn, error)
-	endpoints     []string
-	replies       chan dnsReply
-	inFlight      chan struct{}
-	closed        chan struct{}
-	closeOnce     sync.Once
-	readDeadline  packetDeadline
-	writeDeadline packetDeadline
-	client        *http.Client
-	context       context.Context
-	cancel        context.CancelFunc
+	onClose        func()
+	onReplyDropped func()
+	connectUDP     func(context.Context, string) (net.PacketConn, error)
+	config         config
+	reporter       Reporter
+	connect        func(context.Context, string) (net.Conn, error)
+	endpoints      []string
+	replies        chan dnsReply
+	inFlight       chan struct{}
+	closed         chan struct{}
+	closeOnce      sync.Once
+	readDeadline   packetDeadline
+	writeDeadline  packetDeadline
+	client         *http.Client
+	context        context.Context
+	cancel         context.CancelFunc
 }
 
 func newDoHPacketConn(c config, reporter Reporter, connect func(context.Context, string) (net.Conn, error), endpoint string) *dohPacketConn {
@@ -222,6 +223,9 @@ func (c *dohPacketConn) deliver(reply dnsReply) {
 	case <-c.closed:
 	default:
 		// UDP may drop packets. A stalled reader must not consume every shared query slot.
+		if c.onReplyDropped != nil {
+			c.onReplyDropped()
+		}
 		report(c.reporter, "event=%s result=dropped reason=reply_queue_full", c.eventName())
 	}
 }

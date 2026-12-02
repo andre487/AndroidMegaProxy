@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import net.megaproxy487.data.ConfigEdits
 import net.megaproxy487.data.ConfigStore
 import net.megaproxy487.data.ConfigWrites
+import net.megaproxy487.data.GlobalSettingsEditor
 import net.megaproxy487.data.settings
 import net.megaproxy487.model.GlobalConnectionSettings
 import net.megaproxy487.model.VPN_MTU_RANGE
@@ -48,7 +49,7 @@ internal fun MtuSettingsScreen(activity: Activity, onBack: () -> Unit) {
         val updated = settings.copy(mtu = mtu)
         val edit = edits.settings(settings, updated)
         settings = updated
-        ConfigWrites.submit("global") {
+        ConfigWrites.submit(GlobalSettingsEditor.MTU) {
             edit.write { store.editGlobalSettings(it) }
             if (ProxyVpnService.isRunning) store.markPendingReconnect()
         }

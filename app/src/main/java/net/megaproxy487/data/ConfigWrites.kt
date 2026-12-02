@@ -9,6 +9,8 @@ import kotlinx.coroutines.launch
 
 data class ConfigWriteStatus(val pending: Int = 0, val failed: Boolean = false)
 
+internal enum class GlobalSettingsEditor { MTU, SPLIT_TUNNEL, FAILOVER, FINGERPRINT }
+
 /** One ordered queue owned by the application, never by a disappearing Compose screen. */
 class ConfigWriteQueue(dispatcher: CoroutineDispatcher) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -16,6 +18,9 @@ class ConfigWriteQueue(dispatcher: CoroutineDispatcher) {
     private val failures = linkedMapOf<String, () -> Unit>()
     private val mutableStatus = MutableStateFlow(ConfigWriteStatus())
     val status = mutableStatus.asStateFlow()
+
+    internal fun submit(editor: GlobalSettingsEditor, write: () -> Unit) =
+        submit("global-${editor.name}", write)
 
     @Synchronized
     fun submit(key: String, write: () -> Unit) {

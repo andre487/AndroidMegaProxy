@@ -32,12 +32,10 @@ internal fun isHttp3FallbackDiagnostic(message: String): Boolean =
 
 object VpnRuntimeState {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val mutableConnection = mutableStateOf(
-        if (ProxyVpnService.isRunning) VpnConnectionState.CONNECTED else VpnConnectionState.DISCONNECTED,
-    )
+    private val mutableConnection = mutableStateOf(VpnConnectionState.DISCONNECTED)
     val connection: State<VpnConnectionState> = mutableConnection
-    private val mutableAlwaysOn = mutableStateOf(ProxyVpnService.isAlwaysOnMode)
-    private val mutableLockdown = mutableStateOf(ProxyVpnService.isLockdownMode)
+    private val mutableAlwaysOn = mutableStateOf(false)
+    private val mutableLockdown = mutableStateOf(false)
     private val mutableConnectionProfileId = mutableStateOf("")
     val alwaysOn: State<Boolean> = mutableAlwaysOn
     val lockdown: State<Boolean> = mutableLockdown

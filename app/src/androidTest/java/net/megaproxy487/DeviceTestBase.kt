@@ -26,8 +26,6 @@ import net.megaproxy487.vpn.VpnConnectionState
 import net.megaproxy487.vpn.VpnRuntimeState
 import org.junit.Assert.*
 import org.junit.Rule
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -169,8 +167,7 @@ abstract class DeviceTestBase {
         io {
             PersistentDiagnosticLog.initialize(context, PersistentDiagnosticLog.DEFAULT_LIMIT_MB)
             PersistentDiagnosticLog.clear()
-            flushDiagnosticLog()
-            PersistentDiagnosticLog.write("event=device_test stage=start")
+            writeDiagnosticMarker("start")
         }
         listOf("png", "xml").forEach { File(context.getExternalFilesDir(null), "device-failure.$it").delete() }
         if (arguments.getString("phase") != "verify") io {
@@ -208,11 +205,12 @@ abstract class DeviceTestBase {
         device.dumpWindowHierarchy(File(directory, "device-failure.xml"))
     }
 
-    private fun flushDiagnosticLog() {
-        // Test-only barrier after VPN shutdown; a busy/discarded barrier fails with a timeout.
-        val field = PersistentDiagnosticLog::class.java.getDeclaredField("executor").apply { isAccessible = true }
-        val executor = field.get(null) as ThreadPoolExecutor
-        executor.submit {}.get(5, TimeUnit.SECONDS)
+    private fun writeDiagnosticMarker(stage: String) {
+        val marker = "event=device_test stage=$stage marker=${SystemClock.elapsedRealtimeNanos()}"
+        PersistentDiagnosticLog.write(marker)
+        await("Diagnostic log did not persist the $stage marker", 5_000) {
+            PersistentDiagnosticLog.readTail(64 * 1024).contains(marker)
+        }
     }
 
     @get:Rule val rules: org.junit.rules.TestRule = DeviceTestEvidenceRule(
@@ -221,10 +219,7 @@ abstract class DeviceTestBase {
         close = { if (::scenario.isInitialized) scenario.close() },
         evidence = ::captureFailure,
         diagnostics = {
-            io {
-                PersistentDiagnosticLog.write("event=device_test stage=finish")
-                flushDiagnosticLog()
-            }
+            io { writeDiagnosticMarker("finish") }
             println("MegaProxy diagnostic tail:\n${PersistentDiagnosticLog.readTail(64 * 1024)}")
         },
     )
