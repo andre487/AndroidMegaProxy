@@ -11,6 +11,15 @@ import mobile.Reporter
 import net.megaproxy487.data.operationResult
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** A missing or incompatible JNI library is a failed operation; VM errors still propagate. */
+internal inline fun <T> nativeCall(call: () -> T): T = try {
+    call()
+} catch (error: LinkageError) {
+    throw IllegalStateException("Native core unavailable", error)
+}
+
+internal inline fun <T> nativeResult(call: () -> T): Result<T> = operationResult { nativeCall(call) }
+
 interface ProxyCore {
     fun resolveProxy(host: String, status: (String) -> Unit): String?
     fun start(tunFd: Int, mtu: Int, config: ProxyConfig, status: (String) -> Unit): Boolean
@@ -64,7 +73,7 @@ internal fun parseNativeConnectionStats(raw: String): NativeConnectionStats {
 }
 
 object ConnectionStatsReader {
-    fun snapshot(): NativeConnectionStats? = operationResult {
+    fun snapshot(): NativeConnectionStats? = nativeResult {
         parseNativeConnectionStats(Mobile.getStats())
     }.getOrNull()
 }
@@ -128,7 +137,7 @@ class NativeProxyCore(
         .put("bypassLocalNetworks", config.bypassLocalNetworks)
         .toString()
 
-    override fun resolveProxy(host: String, status: (String) -> Unit): String? = operationResult {
+    override fun resolveProxy(host: String, status: (String) -> Unit): String? = nativeResult {
         bootstrap.resolveProxy(host, protector(), reporter(diagnostics))
     }.onFailure {
         val message = it.cause?.message ?: it.message ?: "Unknown native error"
@@ -138,7 +147,7 @@ class NativeProxyCore(
 
     override fun start(tunFd: Int, mtu: Int, config: ProxyConfig, status: (String) -> Unit): Boolean {
         var nativeStarted = false
-        return operationResult {
+        return nativeResult {
             val reporter = reporter { message ->
                 diagnostics(message)
                 VpnRuntimeState.observeDiagnostic(message) { callbacksEnabled.get() && isCurrent() }
@@ -178,7 +187,7 @@ class NativeProxyCore(
         }
     }
 
-    override fun test(config: ProxyConfig, status: (String) -> Unit): ConnectionTestResult? = operationResult {
+    override fun test(config: ProxyConfig, status: (String) -> Unit): ConnectionTestResult? = nativeResult {
         val reporter = reporter { message ->
             diagnostics(message)
             if ("SSH_HOST_KEY_" in message) status(message)
@@ -195,7 +204,7 @@ class NativeProxyCore(
 
     override fun stop() {
         callbacksEnabled.set(false)
-        bootstrap.cancel()
-        operationResult { Mobile.stop() }.onFailure(::callbackFailure)
+        nativeResult { bootstrap.cancel() }.onFailure(::callbackFailure)
+        nativeResult { Mobile.stop() }.onFailure(::callbackFailure)
     }
 }

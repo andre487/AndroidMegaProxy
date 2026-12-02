@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import json
 import os
@@ -23,15 +24,23 @@ class VirusTotalTests(unittest.TestCase):
         environment.start()
         self.addCleanup(environment.stop)
 
+    def test_oversized_apk_is_rejected_before_request(self):
+        path = self.summary.with_suffix(".apk")
+        with path.open("wb") as apk:
+            apk.truncate(650 * 1024 * 1024 + 1)
+        client = m.Client("a" * 64)
+        with patch.object(client, "request") as request:
+            with self.assertRaisesRegex(RuntimeError, "size"):
+                client.scan(path)
+            request.assert_not_called()
+
     def test_upload_large_apk_waits_for_complete_verdict(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "mega-proxy-universal.apk"
             path.write_bytes(b"A" * (32 * 1024 * 1024))
             client = m.Client("a" * 64)
-            with patch.object(
-                client,
-                "request",
-                side_effect=[
+            responses = iter(
+                [
                     {"data": "https://bigfiles.virustotal.com/_ah/upload/test"},
                     {"data": {"id": "analysis/id"}},
                     {"data": {"attributes": {"status": "queued"}}},
@@ -48,8 +57,22 @@ class VirusTotalTests(unittest.TestCase):
                             }
                         }
                     },
-                ],
-            ) as request:
+                ]
+            )
+
+            def respond(url, body=None, content_type=None, content_length=None):
+                if body is not None:
+                    chunks = iter(body)
+                    prefix = next(chunks)
+                    self.assertIn(b'filename="mega-proxy-universal.apk"', prefix)
+                    sent = len(prefix)
+                    for chunk in chunks:
+                        self.assertLessEqual(len(chunk), 1024 * 1024)
+                        sent += len(chunk)
+                    self.assertEqual(sent, content_length)
+                return next(responses)
+
+            with patch.object(client, "request", side_effect=respond) as request:
                 row = client.scan(path)
             self.assertEqual(5, request.call_count)
             self.assertEqual(
@@ -59,8 +82,10 @@ class VirusTotalTests(unittest.TestCase):
             self.assertEqual(
                 "https://bigfiles.virustotal.com/_ah/upload/test", upload[0]
             )
-            self.assertIn(b'filename="mega-proxy-universal.apk"', upload[1])
-            self.assertIn(b"A" * 1000, upload[1])
+            with path.open("rb") as apk:
+                self.assertEqual(
+                    hashlib.file_digest(apk, "sha256").hexdigest(), row["sha256"]
+                )
             self.assertIn("analysis%2Fid", request.call_args_list[-1].args[0])
             self.assertTrue(row["url"].endswith(row["sha256"]))
 

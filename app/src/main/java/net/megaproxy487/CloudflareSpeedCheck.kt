@@ -13,6 +13,8 @@ import kotlinx.coroutines.withContext
 import mobile.Mobile
 import mobile.SpeedNetwork
 import net.megaproxy487.vpn.BridgeReporter
+import net.megaproxy487.vpn.nativeCall
+import net.megaproxy487.vpn.nativeResult
 
 internal data class CloudflareRouteResult(
     val exitIp: String? = null,
@@ -32,7 +34,12 @@ internal suspend fun runCloudflareSpeedCheck(
 ) = coroutineScope {
     require(megabytes in SPEED_TEST_MEGABYTES)
     require(preferredProtocol in SPEED_TEST_PROTOCOLS)
-    val native = Mobile.newSpeedTest()
+    val native = nativeCall { Mobile.newSpeedTest() }
+    fun cancelNative() {
+        nativeResult { native.cancel() }.onFailure {
+            android.util.Log.w("MegaProxy", "Speed test cancellation failed: ${it.javaClass.simpleName}")
+        }
+    }
     val executor = Executors.newSingleThreadExecutor()
     val events = Channel<Pair<Boolean, String>>(Channel.UNLIMITED)
     val reader = launch {
@@ -43,14 +50,14 @@ internal suspend fun runCloudflareSpeedCheck(
     fun reporter(isResult: Boolean) = BridgeReporter(
         enabled = { true },
         deliver = { events.trySend(isResult to it) },
-        onFailure = { native.cancel() },
+        onFailure = { cancelNative() },
     )
     try {
         val failure = suspendCancellableCoroutine<Exception?> { continuation ->
-            continuation.invokeOnCancellation { native.cancel() }
+            continuation.invokeOnCancellation { cancelNative() }
             executor.execute {
                 val error = try {
-                    native.run(object : SpeedNetwork {
+                    nativeCall { native.run(object : SpeedNetwork {
                         override fun bind(fd: Long): Boolean {
                             if (fd !in 0..Int.MAX_VALUE.toLong()) return false
                             return try {
@@ -60,7 +67,7 @@ internal suspend fun runCloudflareSpeedCheck(
                         }
                         override fun resolve(host: String): String =
                             network.getAllByName(host).mapNotNull { it.hostAddress }.joinToString("\n")
-                    }, preferredProtocol, megabytes.toLong(), reporter(true), reporter(false))
+                    }, preferredProtocol, megabytes.toLong(), reporter(true), reporter(false)) }
                     null
                 } catch (error: Exception) { error }
                 continuation.resume(error)
@@ -70,7 +77,7 @@ internal suspend fun runCloudflareSpeedCheck(
         reader.join()
         failure?.let { throw it }
     } finally {
-        native.cancel()
+        cancelNative()
         events.close()
         withContext(NonCancellable) { reader.join() }
         executor.shutdown()

@@ -22,6 +22,7 @@ class MtuSettingsUiTest : MainUiTestBase() {
         compose.onNode(hasSetTextAction()).performTextReplacement("65536")
         node(R.string.apply_new_settings).assertIsNotEnabled()
         compose.onNode(hasSetTextAction()).performTextReplacement("1420")
+        compose.onNode(hasSetTextAction()).performTextReplacement("9".repeat(4096))
         node(R.string.apply_new_settings).performClick()
         saved()
         assertEquals(1420, ConfigStore(activity).effectiveConnectionProfile().config.mtu)

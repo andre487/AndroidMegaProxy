@@ -45,7 +45,7 @@ internal class SubscriptionDraft : ViewModel() {
     }
 
     fun settings(): ConfigSubscription = ConfigSubscription(url.trim(),
-        backups.lineSequence().map(String::trim).filter(String::isNotEmpty).toList(),
+        backups.lineSequence().map(String::trim).filter(String::isNotEmpty).take(MAX_SUBSCRIPTION_FALLBACK_URLS + 1).toList(),
         username.takeIf { authenticated }, password.takeIf { authenticated },
         requireNotNull(interval.toIntOrNull()), enabled).validate()
 }
@@ -80,8 +80,9 @@ internal fun ConfigSubscriptionScreen(activity: Activity, onBack: () -> Unit, dr
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text(enabledLabel, Modifier.weight(1f))
                     Switch(state!!.settings.enabled, { enabled ->
+                        val current = state?.settings ?: return@Switch
                         draft.enabled = enabled
-                        ConfigSubscriptions.configure(activity, state!!.settings.copy(enabled = enabled))
+                        ConfigSubscriptions.configure(activity, current.copy(enabled = enabled))
                     }, modifier = Modifier.semantics { contentDescription = enabledLabel })
                 }
                 state!!.lastSuccess.takeIf { it > 0 }?.let { timestamp ->

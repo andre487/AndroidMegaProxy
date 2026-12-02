@@ -11,7 +11,7 @@ import (
 
 func TestTCPStatsWindowAndIsolation(t *testing.T) {
 	s := resetStats()
-	now := time.Unix(1000, 0)
+	now := time.Unix(-1, 0)
 	value := tcpSample{rttMicros: 42000, retransmits: 3}
 	c := &measuredTCPConn{stats: s, readInfo: func() (tcpSample, error) { return value, nil }}
 	s.sockets[c] = struct{}{}
@@ -90,7 +90,7 @@ func TestDiagnosticTrafficDoesNotChangeVPNStats(t *testing.T) {
 
 func TestQUICStatsWindowAndIsolation(t *testing.T) {
 	s := resetStats()
-	now := time.Unix(1000, 0)
+	now := time.Unix(-1, 0)
 	value := quic.ConnectionStats{SmoothedRTT: 42 * time.Millisecond, PacketsLost: 3}
 	c := &measuredQUICConn{stats: s, readInfo: func() quic.ConnectionStats { return value }}
 	s.quicSessions[c] = struct{}{}

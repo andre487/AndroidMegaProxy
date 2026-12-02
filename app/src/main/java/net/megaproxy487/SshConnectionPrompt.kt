@@ -18,6 +18,7 @@ import net.megaproxy487.data.ConfigIoDispatcher
 import net.megaproxy487.data.ConfigStore
 import net.megaproxy487.data.operationResult
 import net.megaproxy487.model.ProxyConfig
+import net.megaproxy487.vpn.nativeResult
 import net.megaproxy487.model.ProxyProfile
 import net.megaproxy487.uiStringResource as stringResource
 
@@ -82,8 +83,8 @@ private fun SshUnlockDialog(
                 scope.launch {
                     failedJump = withContext(Dispatchers.Default) {
                         when {
-                            destinationNeeded && runCatching { mobile.Mobile.checkSSHKeyPassphrase(config.privateKey, destination) }.isFailure -> false
-                            jumpNeeded && runCatching { mobile.Mobile.checkSSHKeyPassphrase(config.jumpPrivateKey, jump) }.isFailure -> true
+                            destinationNeeded && nativeResult { mobile.Mobile.checkSSHKeyPassphrase(config.privateKey, destination) }.isFailure -> false
+                            jumpNeeded && nativeResult { mobile.Mobile.checkSSHKeyPassphrase(config.jumpPrivateKey, jump) }.isFailure -> true
                             else -> null
                         }
                     }

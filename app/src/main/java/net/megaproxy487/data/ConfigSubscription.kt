@@ -7,6 +7,8 @@ import net.megaproxy487.model.ProxyConfig
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal const val MAX_SUBSCRIPTION_FALLBACK_URLS = 7
+
 /** Portable delivery settings. Never place these URLs or credentials in logs or saved state. */
 data class ConfigSubscription(
     val url: String,
@@ -17,7 +19,7 @@ data class ConfigSubscription(
     val enabled: Boolean = true,
 ) {
     fun validate(): ConfigSubscription = apply {
-        require(fallbackUrls.size <= 7)
+        require(fallbackUrls.size <= MAX_SUBSCRIPTION_FALLBACK_URLS)
         val sources = (listOf(url) + fallbackUrls).map(::normalizeSubscriptionUrl)
         require(sources.distinct().size == sources.size)
         require(intervalMinutes in 1..10080)
@@ -56,7 +58,7 @@ data class ConfigSubscription(
             }
             val fallback = if (!value.has("fallbackUrls")) emptyList() else {
                 val array = value.getJSONArray("fallbackUrls")
-                require(array.length() <= 7)
+                require(array.length() <= MAX_SUBSCRIPTION_FALLBACK_URLS)
                 List(array.length()) { index ->
                     require(array.get(index) is String)
                     array.getString(index)

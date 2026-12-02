@@ -86,10 +86,9 @@ private fun readSubscription(connection: HttpURLConnection, settings: ConfigSubs
 
 internal fun parseSubscriptionSnapshot(text: String, previous: List<ProxyProfile>): PortableConfiguration {
     // Trusted snapshots may replace source URLs. Local auth and scheduling survive at commit time.
-    val parsed = parseProfileImport(text, null, "")
-    if (parsed is ParsedProfileImport.Configuration) {
-        val value = parsed.value
-        val root = boundedJsonObject(text)
+    val root = if (text.firstOrNull { !it.isWhitespace() } == '{') boundedJsonObject(text) else null
+    if (root != null && ConfigTransfer.isSupportedSchema(root.optString("schema"))) {
+        val value = ConfigTransfer.importJson(root, acceptSubscription = true)
         if (root.optInt("version") >= 8) validateSubscriptionConfiguration(root)
         val ids = value.profiles.map(ProxyProfile::id).toSet()
         for (key in listOf("activeProfileId", "alwaysOnProfileId")) {
@@ -101,19 +100,21 @@ internal fun parseSubscriptionSnapshot(text: String, previous: List<ProxyProfile
         }
         return value
     }
-    val list = (parsed as ParsedProfileImport.ProxyList).value
+    val list = if (root == null) parseTextProxyList(text).value else FoxyProxyParser.decode(root)
     val used = mutableSetOf<String>()
-    fun endpoint(profile: ProxyProfile) = listOf(profile.config.type.name,
-        profile.config.host.lowercase(), profile.config.port.toString()).joinToString("\u0000")
+    fun endpoint(profile: ProxyProfile) = Triple(profile.config.type, profile.config.host.lowercase(), profile.config.port)
     val provisional = list.proxies.map { source -> ProxyProfile(
         UUID.randomUUID().toString(), source.name, 0, source.countryCode, source.config) }
-    // ponytail: unique matching scans at most 1,000 profiles; index names/endpoints if imports become slow.
+    val nameCounts = provisional.groupingBy { it.name }.eachCount()
+    val endpointCounts = provisional.groupingBy(::endpoint).eachCount()
+    val previousNames = previous.groupBy { it.name }
+    val previousEndpoints = previous.groupBy(::endpoint)
     val profiles = provisional.map { source ->
-        val names = provisional.count { it.name == source.name }
-        val byName = previous.filter { source.name.isNotBlank() && names == 1 && it.name == source.name }
-        val endpoints = provisional.count { endpoint(it) == endpoint(source) }
-        val byEndpoint = previous.filter { endpoints == 1 && endpoint(it) == endpoint(source) }
-        val match = byName.singleOrNull() ?: byEndpoint.singleOrNull()
+        val key = endpoint(source)
+        val byName = if (source.name.isNotBlank() && nameCounts[source.name] == 1)
+            previousNames[source.name]?.singleOrNull() else null
+        val byEndpoint = if (endpointCounts[key] == 1) previousEndpoints[key]?.singleOrNull() else null
+        val match = byName ?: byEndpoint
         val reusable = match?.takeIf { used.add(it.id) }
         if (reusable == null) source.also { used.add(it.id) } else reusable.copy(
             name = source.name.ifBlank { reusable.name },

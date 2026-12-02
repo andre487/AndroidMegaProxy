@@ -34,7 +34,7 @@ class Client:
         self.next_request = 0.0
         self.deadline = time.monotonic() + 1800
 
-    def request(self, url, body=None, content_type=None):
+    def request(self, url, body=None, content_type=None, content_length=None):
         parsed = urllib.parse.urlsplit(url)
         if (
             parsed.scheme != "https"
@@ -52,6 +52,8 @@ class Client:
         headers = {"x-apikey": self.key}
         if content_type:
             headers["Content-Type"] = content_type
+        if content_length is not None:
+            headers["Content-Length"] = str(content_length)
         req = urllib.request.Request(url, data=body, headers=headers)
         try:
             with self.opener.open(
@@ -64,25 +66,42 @@ class Client:
             raise RuntimeError("VirusTotal network request failed") from None
 
     def scan(self, path):
-        content = path.read_bytes()
-        if not 0 < len(content) <= 650 * 1024 * 1024:
-            raise RuntimeError("APK size is outside VirusTotal upload limits")
-        digest = hashlib.sha256(content).hexdigest()
-        url = API + "files"
-        if len(content) >= 32 * 1024 * 1024:
-            url = self.request(API + "files/upload_url")["data"]
-        boundary = uuid.uuid4().hex
-        body = (
-            (
+        hasher = hashlib.sha256()
+        with path.open("rb") as apk:
+            size = os.fstat(apk.fileno()).st_size
+            if not 0 < size <= 650 * 1024 * 1024:
+                raise RuntimeError("APK size is outside VirusTotal upload limits")
+            url = API + "files"
+            if size >= 32 * 1024 * 1024:
+                url = self.request(API + "files/upload_url")["data"]
+            boundary = uuid.uuid4().hex
+            prefix = (
                 f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
                 f'filename="{path.name}"\r\nContent-Type: application/vnd.android.package-archive\r\n\r\n'
             ).encode()
-            + content
-            + f"\r\n--{boundary}--\r\n".encode()
-        )
-        analysis_id = self.request(
-            url, body, f"multipart/form-data; boundary={boundary}"
-        )["data"]["id"]
+            suffix = f"\r\n--{boundary}--\r\n".encode()
+
+            def multipart():
+                yield prefix
+                remaining = size
+                while remaining:
+                    chunk = apk.read(min(remaining, 1024 * 1024))
+                    if not chunk:
+                        raise RuntimeError("APK truncated during upload")
+                    hasher.update(chunk)
+                    remaining -= len(chunk)
+                    yield chunk
+                if apk.read(1):
+                    raise RuntimeError("APK grew during upload")
+                yield suffix
+
+            analysis_id = self.request(
+                url,
+                multipart(),
+                f"multipart/form-data; boundary={boundary}",
+                len(prefix) + size + len(suffix),
+            )["data"]["id"]
+        digest = hasher.hexdigest()
         while True:
             response = self.request(
                 API + "analyses/" + urllib.parse.quote(analysis_id, safe="")
