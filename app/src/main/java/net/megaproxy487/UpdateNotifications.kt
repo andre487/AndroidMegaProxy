@@ -64,14 +64,14 @@ internal class UpdatePreferences(private val context: Context) {
     }
 
     fun nightlyUnavailable() {
-        if (AppUpdates(context).source() != UpdateSource.GITHUB_MAIN) return
-        detected(UpdateSource.GITHUB_MAIN, null)
+        if (AppUpdates(context).source() != UpdateSource.GITHUB_NIGHTLY) return
+        detected(UpdateSource.GITHUB_NIGHTLY, null)
         UpdateNotifications.cancel(context)
     }
 
     fun pending(now: Long = System.currentTimeMillis()): AppUpdate? {
         if (!automatic) return null
-        val source = UpdateSource.entries.firstOrNull { it.name == prefs.getString("detected_source", null) } ?: return null
+        val source = UpdateSource.fromStored(prefs.getString("detected_source", null)) ?: return null
         val version = prefs.getString("detected_version", null) ?: return null
         val update = AppUpdate(source, version, nightlyIndexSha = prefs.getString("detected_index_sha", null))
         if (AppUpdates(context).source() != source || !runCatching { newerVersion(version, BuildConfig.VERSION_NAME) }.getOrDefault(false)) return null
@@ -137,7 +137,7 @@ internal object UpdateNotifications {
         fun action(action: String) = PendingIntent.getBroadcast(context, UPDATE_NOTIFICATION_ID,
             Intent(context, UpdateActionReceiver::class.java).setAction(action)
                 .putExtra("version_key", UpdatePreferences.key(update)), flags)
-        val source = context.uiText(if (update.source == UpdateSource.FDROID) R.string.update_fdroid else R.string.update_github)
+        val source = context.uiText(update.source.label)
         val notification = NotificationCompat.Builder(context, UPDATE_NOTIFICATION_CHANNEL)
             .setSmallIcon(R.drawable.ic_vpn_notification)
             .setContentTitle(context.uiText(R.string.update_available, update.version))

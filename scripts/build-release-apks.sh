@@ -160,12 +160,12 @@ targets=(
     "x86:3"
     "universal:0"
 )
-main_args=()
-if [[ -n "${MEGAPROXY_MAIN_HEIGHT:-}" ]]; then
-    [[ "$MEGAPROXY_MAIN_HEIGHT" =~ ^[1-9][0-9]*$ ]]
-    main_args+=("-PmegaproxyMainHeight=$MEGAPROXY_MAIN_HEIGHT")
-    version_name="$version_name-main.$MEGAPROXY_MAIN_HEIGHT"
-    version_code_base=$((MEGAPROXY_MAIN_HEIGHT * 2 + 1))
+nightly_args=()
+if [[ -n "${MEGAPROXY_NIGHTLY_HEIGHT:-}" ]]; then
+    [[ "$MEGAPROXY_NIGHTLY_HEIGHT" =~ ^[1-9][0-9]*$ ]]
+    nightly_args+=("-PmegaproxyNightlyHeight=$MEGAPROXY_NIGHTLY_HEIGHT")
+    version_name="$version_name-nightly.$MEGAPROXY_NIGHTLY_HEIGHT"
+    version_code_base=$((MEGAPROXY_NIGHTLY_HEIGHT * 2 + 1))
 fi
 for target in "${targets[@]}"; do
     android_abi="${target%%:*}"
@@ -176,7 +176,7 @@ for target in "${targets[@]}"; do
     (
         cd "$project_dir"
         # Incremental Kotlin compilation across ABIs can change Compose bytecode compared to a clean F-Droid build.
-        ./gradlew assembleRelease -Pkotlin.incremental=false -PmegaproxyVersionVariant="$android_abi" "${main_args[@]}"
+        ./gradlew assembleRelease -Pkotlin.incremental=false -PmegaproxyVersionVariant="$android_abi" "${nightly_args[@]}"
     )
     built_apk="$project_dir/app/build/outputs/apk/release/app-release.apk"
     if [[ ! -f "$built_apk" ]]; then

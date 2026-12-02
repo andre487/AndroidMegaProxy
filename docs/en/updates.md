@@ -75,9 +75,9 @@ an up-to-date result. Network/API failures never silently switch the source to G
 
 ## GitHub
 
-Under **GitHub update channel**, **Stable** (default) tracks stable releases. Choose **main** to receive development builds. Both channels update the installed app in place and retain profiles. Switching back to Stable waits for a newer stable version. Choosing F-Droid hides the GitHub channel setting.
+Under **GitHub update channel**, **Stable** (default) tracks stable releases. Choose **Nightly** to receive development builds. Both channels update the installed app in place and retain profiles. Switching back to Stable waits for a newer stable version. Choosing F-Droid hides the GitHub channel setting.
 
-Read the [latest English Nightly changelog](https://github.com/andre487/AndroidMegaProxy/blob/published/github-main/CHANGELOG.md) or open the summary of a particular build in GitHub Actions.
+Read the [latest English Nightly changelog](https://github.com/andre487/AndroidMegaProxy/blob/published/github-nightly/CHANGELOG.md) or open the summary of a particular build in GitHub Actions.
 
 Nightly APKs are retained as Actions artifacts for 30 days. After download confirmation, nightly.link directs the app to the archive. MegaProxy verifies its SHA-256 against GitHub before opening it. An expired or deleted build is shown as unavailable until another build is published.
 
@@ -116,7 +116,7 @@ are not sent. Providers see the request and its source IP under their own privac
 
 - F-Droid metadata: `https://f-droid.org/api/v1/packages/net.megaproxy487`.
 - GitHub metadata: `https://api.github.com/repos/andre487/AndroidMegaProxy/releases/latest`.
-- GitHub main metadata: the `published/github-main` branch reference, the index at `contents/nightly.json?ref=<index commit SHA>` and the corresponding run’s Actions artifact metadata via the same API.
+- GitHub Nightly metadata: the `published/github-nightly` branch reference, the index at `contents/nightly.json?ref=<index commit SHA>` and the corresponding run’s Actions artifact metadata via the same API.
 - Consented stable APK downloads: the matching version-specific asset under
   `https://github.com/andre487/AndroidMegaProxy/releases/download/`, with HTTPS redirects to GitHub's
   release asset CDN (`release-assets.githubusercontent.com`).

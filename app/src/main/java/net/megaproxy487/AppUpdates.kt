@@ -18,7 +18,14 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import net.megaproxy487.data.boundedJsonObject
 
-internal enum class UpdateSource { FDROID, GITHUB, GITHUB_MAIN }
+internal enum class UpdateSource(val label: Int) {
+    FDROID(R.string.update_fdroid), GITHUB(R.string.update_github), GITHUB_NIGHTLY(R.string.update_nightly_channel);
+
+    companion object {
+        fun fromStored(value: String?): UpdateSource? =
+            if (value == "GITHUB_MAIN") GITHUB_NIGHTLY else entries.firstOrNull { it.name == value }
+    }
+}
 
 internal fun updateSourceForInstaller(installer: String?, handlesFdroidRepos: Boolean? = false): UpdateSource? = when {
     installer.isNullOrBlank() -> null
@@ -38,7 +45,7 @@ internal data class AppUpdate(
 ) {
     val changelogUrl: String?
         get() = when (source) {
-            UpdateSource.GITHUB_MAIN -> nightlyIndexSha?.takeIf { it.matches(COMMIT_SHA) }
+            UpdateSource.GITHUB_NIGHTLY -> nightlyIndexSha?.takeIf { it.matches(COMMIT_SHA) }
                 ?.let { "$REPOSITORY_URL/blob/$it/CHANGELOG.md" }
             else -> version.takeIf { it.matches(STABLE_VERSION) }?.let { "$REPOSITORY_URL/releases/tag/v$it" }
         }
@@ -56,7 +63,7 @@ private const val RELEASE_DOWNLOAD_PREFIX = "$REPOSITORY_URL/releases/download/"
 internal const val MAX_UPDATE_APK_BYTES = 200L * 1024 * 1024
 
 private fun versionParts(version: String): List<Long> {
-    val parts = version.split("-main.", limit = 2)
+    val parts = version.split("-nightly.", "-main.", limit = 2)
     require(parts[0].matches(STABLE_VERSION))
     val build = parts.getOrNull(1)?.let {
         require(Regex("[1-9][0-9]*").matches(it))
@@ -76,7 +83,7 @@ internal fun parseGithubUpdate(json: String, installedVersion: String, variant: 
     val release = boundedJsonObject(json)
     require(!release.getBoolean("draft") && !release.getBoolean("prerelease"))
     val tag = release.getString("tag_name")
-    require(tag.startsWith("v") && "-main." !in tag)
+    require(tag.startsWith("v") && tag.drop(1).matches(STABLE_VERSION))
     val version = tag.removePrefix("v")
     if (!newerVersion(version, installedVersion)) return null
     val assets = release.getJSONArray("assets")
@@ -103,7 +110,7 @@ internal fun parseNightlyArtifact(json: String, version: String, variant: String
     val size = asset.getLong("size_in_bytes")
     val digest = asset.getString("digest")
     require(id > 0 && size in 1..MAX_UPDATE_APK_BYTES && digest.matches(Regex("sha256:[a-f0-9]{64}")))
-    return AppUpdate(UpdateSource.GITHUB_MAIN, version,
+    return AppUpdate(UpdateSource.GITHUB_NIGHTLY, version,
         "https://nightly.link/andre487/AndroidMegaProxy/actions/artifacts/$id.zip", digest.removePrefix("sha256:"), size)
 }
 
@@ -164,7 +171,7 @@ internal class AppUpdates(private val context: Context) {
     @Suppress("DEPRECATION")
     fun source(): UpdateSource? {
         val saved = preferences.getString("source", null)
-        UpdateSource.entries.firstOrNull { it.name == saved }?.let { return it }
+        UpdateSource.fromStored(saved)?.let { return it }
         val installer = try {
             if (Build.VERSION.SDK_INT >= 30) manager.getInstallSourceInfo(context.packageName).installingPackageName
             else manager.getInstallerPackageName(context.packageName)
@@ -182,19 +189,19 @@ internal class AppUpdates(private val context: Context) {
         return updateSourceForInstaller(installer, handlesRepos)
     }
 
-    fun githubChannel(): UpdateSource = if (preferences.getBoolean("github_main", false))
-        UpdateSource.GITHUB_MAIN else UpdateSource.GITHUB
+    fun githubChannel(): UpdateSource = if (preferences.getBoolean("github_nightly", preferences.getBoolean("github_main", false)))
+        UpdateSource.GITHUB_NIGHTLY else UpdateSource.GITHUB
 
     fun select(source: UpdateSource) {
         preferences.edit().putString("source", source.name).apply {
-            if (source != UpdateSource.FDROID) putBoolean("github_main", source == UpdateSource.GITHUB_MAIN)
+            if (source != UpdateSource.FDROID) putBoolean("github_nightly", source == UpdateSource.GITHUB_NIGHTLY)
         }.apply()
     }
 
     suspend fun check(source: UpdateSource): AppUpdate? = withContext(Dispatchers.IO) {
         fun metadata(url: String, raw: Boolean = false) = request(url, raw = raw) { connection ->
             if (connection.responseCode == 404 || connection.responseCode == 410)
-                throw UiException(if (source == UpdateSource.GITHUB_MAIN) R.string.update_nightly_unavailable else R.string.update_not_published)
+                throw UiException(if (source == UpdateSource.GITHUB_NIGHTLY) R.string.update_nightly_unavailable else R.string.update_not_published)
             if (connection.responseCode == 429 || connection.responseCode in 500..599)
                 throw java.io.IOException("Update service temporarily unavailable")
             require(connection.responseCode == 200)
@@ -205,13 +212,13 @@ internal class AppUpdates(private val context: Context) {
         when (source) {
             UpdateSource.FDROID -> parseFdroidUpdate(metadata(FDROID_UPDATE_API), installedCode())
             UpdateSource.GITHUB -> parseGithubUpdate(metadata(GITHUB_RELEASES_API), BuildConfig.VERSION_NAME, BuildConfig.APK_VARIANT)
-            UpdateSource.GITHUB_MAIN -> {
-                val ref = boundedJsonObject(metadata("$GITHUB_API/git/ref/heads/published/github-main"))
+            UpdateSource.GITHUB_NIGHTLY -> {
+                val ref = boundedJsonObject(metadata("$GITHUB_API/git/ref/heads/published/github-nightly"))
                 val indexSha = ref.getJSONObject("object").getString("sha")
                 require(indexSha.matches(COMMIT_SHA))
                 val index = boundedJsonObject(metadata("$GITHUB_API/contents/nightly.json?ref=$indexSha", raw = true))
                 val version = index.getString("version")
-                require("-main." in version)
+                require("-nightly." in version)
                 if (!newerVersion(version, BuildConfig.VERSION_NAME)) return@withContext null
                 val run = index.getLong("run")
                 require(run > 0)
@@ -229,7 +236,7 @@ internal class AppUpdates(private val context: Context) {
         val apk = File(directory, partial.nameWithoutExtension + ".apk")
         try {
             val digest = MessageDigest.getInstance("SHA-256")
-            val nightly = update.source == UpdateSource.GITHUB_MAIN
+            val nightly = update.source == UpdateSource.GITHUB_NIGHTLY
             request(requireNotNull(update.apkUrl), nightly = nightly) { connection ->
                 if (nightly && connection.responseCode in listOf(404, 410)) throw UiException(R.string.update_nightly_unavailable)
                 require(connection.responseCode == 200)

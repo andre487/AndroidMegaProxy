@@ -168,7 +168,7 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
         else {
             val time = formatConnectionStartedAt(model.backgroundTime, systemFormattingLocale())
             Text(stringResource(R.string.update_background_time, time))
-            val label = if (model.backgroundSource == UpdateSource.FDROID.name) R.string.update_fdroid else R.string.update_github
+            val label = UpdateSource.fromStored(model.backgroundSource)?.label ?: R.string.update_github
             Text(stringResource(R.string.update_selected_source, stringResource(label)))
             val result = when (model.backgroundResult) {
                 "running" -> R.string.update_background_running
@@ -196,25 +196,25 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
         Text(stringResource(R.string.update_source), style = MaterialTheme.typography.titleMedium)
         if (model.source == null) Text(stringResource(R.string.update_choose_source))
         listOf(UpdateSource.FDROID, UpdateSource.GITHUB).forEach { source ->
-            val label = stringResource(if (source == UpdateSource.FDROID) R.string.update_fdroid else R.string.update_github)
+            val label = stringResource(source.label)
             TextButton(
                 onClick = { if (source == UpdateSource.GITHUB) model.selectGithub() else model.select(source) }, enabled = !model.busy,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (model.source == source || source == UpdateSource.GITHUB && model.source == UpdateSource.GITHUB_MAIN) stringResource(R.string.update_selected_source, label) else label)
+                Text(if (model.source == source || source == UpdateSource.GITHUB && model.source == UpdateSource.GITHUB_NIGHTLY) stringResource(R.string.update_selected_source, label) else label)
             }
         }
-        if (model.source == UpdateSource.GITHUB || model.source == UpdateSource.GITHUB_MAIN) {
-            val main = model.source == UpdateSource.GITHUB_MAIN
+        if (model.source == UpdateSource.GITHUB || model.source == UpdateSource.GITHUB_NIGHTLY) {
+            val nightly = model.source == UpdateSource.GITHUB_NIGHTLY
             Text(stringResource(R.string.update_channel), style = MaterialTheme.typography.titleMedium)
             for ((channel, label) in listOf(UpdateSource.GITHUB to R.string.update_stable_channel,
-                    UpdateSource.GITHUB_MAIN to R.string.update_main_channel)) {
+                    UpdateSource.GITHUB_NIGHTLY to R.string.update_nightly_channel)) {
                 TextButton(onClick = { model.select(channel) }, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) {
                     val name = stringResource(label)
                     Text(if (model.source == channel) stringResource(R.string.update_selected_source, name) else name)
                 }
             }
-            if (main) Text(stringResource(R.string.update_main_description))
+            if (nightly) Text(stringResource(R.string.update_nightly_description))
         }
         Button(onClick = model::check, enabled = model.source != null && !model.busy) {
             Text(stringResource(R.string.update_check))
@@ -269,7 +269,7 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
             onDismissRequest = { consent = false },
             title = { DialogTitle(stringResource(R.string.update_download)) },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(if (model.source == UpdateSource.GITHUB_MAIN) R.string.update_nightly_consent else R.string.update_github_consent))
+                Text(stringResource(if (model.source == UpdateSource.GITHUB_NIGHTLY) R.string.update_nightly_consent else R.string.update_github_consent))
             } },
             confirmButton = { TextButton(onClick = { consent = false; model.download() }) {
                 Text(stringResource(R.string.update_download))

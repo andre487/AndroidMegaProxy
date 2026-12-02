@@ -43,9 +43,9 @@ class AppUpdatesTest {
         val asset = JSONObject().put("id", 142).put("name", "nightly-universal")
             .put("expired", false).put("size_in_bytes", 123).put("digest", "sha256:" + "ab".repeat(32))
         val json = JSONObject().put("artifacts", JSONArray().put(asset))
-        fun parse(variant: String = "universal") = parseNightlyArtifact(json.toString(), "1.5.1-main.164", variant)
+        fun parse(variant: String = "universal") = parseNightlyArtifact(json.toString(), "1.5.1-nightly.164", variant)
         val update = parse()
-        assertEquals(UpdateSource.GITHUB_MAIN, update.source)
+        assertEquals(UpdateSource.GITHUB_NIGHTLY, update.source)
         assertEquals("https://nightly.link/andre487/AndroidMegaProxy/actions/artifacts/142.zip", update.apkUrl)
         assertEquals("ab".repeat(32), update.sha256)
         assertEquals(R.string.update_nightly_unavailable, assertThrows(UiException::class.java) { parse("x86") }.textId)
@@ -86,7 +86,7 @@ class AppUpdatesTest {
             assertEquals("$root/releases/tag/v1.5.2", AppUpdate(source, "1.5.2").changelogUrl)
             assertNull(AppUpdate(source, "../latest").changelogUrl)
         }
-        val old = AppUpdate(UpdateSource.GITHUB_MAIN, "1.5.2-main.42")
+        val old = AppUpdate(UpdateSource.GITHUB_NIGHTLY, "1.5.2-nightly.42")
         assertNull(old.changelogUrl)
         assertNull(old.copy(nightlyIndexSha = "main").changelogUrl)
         val sha = "b".repeat(40)
@@ -94,9 +94,10 @@ class AppUpdatesTest {
     }
 
     @Test fun stableAndNightlyVersionsRemainOrdered() {
-        assertTrue(newerVersion("1.5.1-main.164", "1.5.1-main.99"))
-        assertNull(parseGithubUpdate(github("v1.5.1").toString(), "1.5.1-main.164", "universal"))
-        assertNotNull(parseGithubUpdate(github("v1.5.2").toString(), "1.5.1-main.164", "universal"))
+        assertTrue(newerVersion("1.5.1-nightly.164", "1.5.1-nightly.99"))
+        assertTrue(newerVersion("1.5.1-nightly.164", "1.5.1-main.99"))
+        assertNull(parseGithubUpdate(github("v1.5.1").toString(), "1.5.1-nightly.164", "universal"))
+        assertNotNull(parseGithubUpdate(github("v1.5.2").toString(), "1.5.1-nightly.164", "universal"))
     }
 
     @Test fun githubRejectsUnsafeOrIncompleteAssetsAndPrereleases() {

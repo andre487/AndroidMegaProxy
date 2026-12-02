@@ -69,10 +69,10 @@ android {
         // smaller compatible APK when both are available.
         versionCode = versionCodeBase * 1000 + versionVariantCode
         versionName = "1.5.1"
-        providers.gradleProperty("megaproxyMainHeight").orNull?.toInt()?.let { height ->
+        providers.gradleProperty("megaproxyNightlyHeight").orNull?.toInt()?.let { height ->
             require(height in 1..1049999 && height * 2 + 1 > versionCodeBase)
             versionCode = (height * 2 + 1) * 1000 + versionVariantCode
-            versionName += "-main.$height"
+            versionName += "-nightly.$height"
         }
         buildConfigField("String", "APK_VARIANT", "\"$versionVariant\"")
         buildConfigField("String", "GIT_COMMIT_HASH", "\"$gitCommitHash\"")

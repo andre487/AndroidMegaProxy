@@ -50,7 +50,7 @@ internal fun UpdateAvailableDialog(activity: Activity, openRequest: Int, onOpen:
         title = { DialogTitle(stringResource(R.string.update_available, candidate.version)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                val label = stringResource(if (candidate.source == UpdateSource.FDROID) R.string.update_fdroid else R.string.update_github)
+                val label = stringResource(candidate.source.label)
                 Text(stringResource(R.string.update_notification_text, label))
                 UpdateChangelogButton(activity, candidate) { openFailed = true }
                 if (openFailed) Text(stringResource(R.string.update_open_error))
