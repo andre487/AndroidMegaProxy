@@ -23,7 +23,7 @@ val releaseKeystorePath = providers.environmentVariable("MEGAPROXY_KEYSTORE_PATH
 val releaseKeystorePassword = providers.environmentVariable("MEGAPROXY_KEYSTORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("MEGAPROXY_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("MEGAPROXY_KEY_PASSWORD").orNull
-val versionCodeBase = 30
+val versionCodeBase = 334
 val versionVariant = providers.gradleProperty("megaproxyVersionVariant")
     .orElse("universal")
     .get()
@@ -68,7 +68,7 @@ android {
         // universal code below the ABI variants lets app stores prefer the
         // smaller compatible APK when both are available.
         versionCode = versionCodeBase * 1000 + versionVariantCode
-        versionName = "1.5.1"
+        versionName = "1.6.0"
         providers.gradleProperty("megaproxyNightlyHeight").orNull?.toInt()?.let { height ->
             require(height in 1..1049999 && height * 2 + 1 > versionCodeBase)
             versionCode = (height * 2 + 1) * 1000 + versionVariantCode

@@ -1,0 +1,4 @@
+- Added a Quick Settings tile to connect or disconnect the VPN.
+- Added an optional Nightly channel for GitHub development builds.
+- Added separate opt-in automatic installation for Stable and Nightly updates while the VPN is disconnected, with Android confirmation when required.
+- Fixed Always-on VPN detection on older Android versions and after app updates.
