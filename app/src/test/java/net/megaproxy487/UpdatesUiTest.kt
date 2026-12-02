@@ -54,16 +54,6 @@ class UpdatesUiTest : MainUiTestBase() {
         assertEquals(UpdateSource.GITHUB, AppUpdates(activity).source())
     }
 
-    @Test fun previousMainSelectionLoadsAsNightly() {
-        activity.getSharedPreferences("updates", 0).edit().putString("source", "GITHUB_MAIN")
-            .putBoolean("github_main", true).commit()
-        val updates = AppUpdates(activity)
-        assertEquals(UpdateSource.GITHUB_NIGHTLY, updates.source())
-        assertEquals(UpdateSource.GITHUB_NIGHTLY, updates.githubChannel())
-        updates.select(UpdateSource.GITHUB)
-        assertEquals(UpdateSource.GITHUB, updates.githubChannel())
-    }
-
     @Test fun githubChannelSurvivesSourceChanges() {
         val model = UpdatesViewModel(activity.application, checkUpdate = { null })
         model.select(UpdateSource.GITHUB)

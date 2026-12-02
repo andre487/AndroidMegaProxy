@@ -95,9 +95,8 @@ class AppUpdatesTest {
 
     @Test fun stableAndNightlyVersionsRemainOrdered() {
         assertTrue(newerVersion("1.5.1-n164", "1.5.1-n99"))
-        assertTrue(newerVersion("1.5.1-n164", "1.5.1-main.99"))
-        assertTrue(newerVersion("1.5.1-n164", "1.5.1-nightly.99"))
-        assertFalse(newerVersion("1.5.1-n164", "1.5.1-nightly.164"))
+        assertTrue(newerVersion("1.5.1-n164", "1.5.1"))
+        assertFalse(newerVersion("1.5.1-n164", "1.5.1-n164"))
         assertNull(parseGithubUpdate(github("v1.5.1").toString(), "1.5.1-n164", "universal"))
         assertNotNull(parseGithubUpdate(github("v1.5.2").toString(), "1.5.1-n164", "universal"))
     }

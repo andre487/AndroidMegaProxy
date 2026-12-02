@@ -23,7 +23,7 @@ internal enum class UpdateSource(val label: Int) {
 
     companion object {
         fun fromStored(value: String?): UpdateSource? =
-            if (value == "GITHUB_MAIN") GITHUB_NIGHTLY else entries.firstOrNull { it.name == value }
+            entries.firstOrNull { it.name == value }
     }
 }
 
@@ -63,7 +63,7 @@ private const val RELEASE_DOWNLOAD_PREFIX = "$REPOSITORY_URL/releases/download/"
 internal const val MAX_UPDATE_APK_BYTES = 200L * 1024 * 1024
 
 private fun versionParts(version: String): List<Long> {
-    val parts = version.split("-nightly.", "-main.", "-n", limit = 2)
+    val parts = version.split("-n", limit = 2)
     require(parts[0].matches(STABLE_VERSION))
     val build = parts.getOrNull(1)?.let {
         require(Regex("[1-9][0-9]*").matches(it))
@@ -189,7 +189,7 @@ internal class AppUpdates(private val context: Context) {
         return updateSourceForInstaller(installer, handlesRepos)
     }
 
-    fun githubChannel(): UpdateSource = if (preferences.getBoolean("github_nightly", preferences.getBoolean("github_main", false)))
+    fun githubChannel(): UpdateSource = if (preferences.getBoolean("github_nightly", false))
         UpdateSource.GITHUB_NIGHTLY else UpdateSource.GITHUB
 
     fun select(source: UpdateSource) {
