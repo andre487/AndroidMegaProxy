@@ -48,6 +48,8 @@ their local values. Other formats preserve settings they do not represent. The [
 snapshot keeps the last working configuration. See the
 [delivery protocol](https://github.com/andre487/MegaProxyConfig/blob/main/docs/subscription-protocol.md).
 
+Before saving, Android checks the resulting SOCKS5 username and password. Each may contain at most 255 UTF-8 bytes. An oversized value rejects the whole source and the refresh tries the next URL. If all sources fail, the last working configuration stays in place. SOCKS5 profiles can be imported without credentials.
+
 Downloads follow Android routing for MegaProxy. Excluding MegaProxy from per-app
 VPN routing makes them use its ordinary network; a disconnected VPN is not enabled
 automatically. Requests use verified TLS, no redirects, a 4 MiB decoded-body limit,

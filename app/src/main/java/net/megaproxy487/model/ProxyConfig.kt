@@ -107,6 +107,9 @@ data class ProxyConfig(
             protectedSshKey(if (jump) jumpPrivateKey else privateKey)
     }
 
+    internal fun fitsSocks5CredentialLimits(): Boolean = type != ProxyType.SOCKS5 ||
+        (username.toByteArray(Charsets.UTF_8).size <= 255 && password.toByteArray(Charsets.UTF_8).size <= 255)
+
     @StringRes
     fun profileValidationError(): Int? = when {
         storageUnavailable -> R.string.error_config_storage
@@ -120,8 +123,7 @@ data class ProxyConfig(
         type.isHttpProxy && ':' in username -> R.string.validation_basic_username_colon
         type.isHttpProxy && password.isBlank() -> R.string.validation_basic_password
         type.isSsh && username.isBlank() -> R.string.validation_ssh_username
-        type == ProxyType.SOCKS5 && ((username.isEmpty() != password.isEmpty()) ||
-            username.toByteArray(Charsets.UTF_8).size > 255 || password.toByteArray(Charsets.UTF_8).size > 255) -> R.string.validation_socks5_auth
+        !fitsSocks5CredentialLimits() || (type == ProxyType.SOCKS5 && username.isEmpty() != password.isEmpty()) -> R.string.validation_socks5_auth
         type.hasJump && jumpHost.isBlank() -> R.string.validation_jump_host
         type.hasJump && !validProxyHost(jumpHost) -> R.string.validation_jump_host_format
         type.hasJump && jumpPort !in 1..65535 -> R.string.validation_jump_port

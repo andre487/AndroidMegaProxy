@@ -287,6 +287,7 @@ class ConfigStore(context: Context) {
                 changed += profile
             }
         }
+        validateImportedProfiles(changed)
         if (allocated != existing) writeProfiles(allocated)
         return@synchronized changed
     }
@@ -316,6 +317,7 @@ class ConfigStore(context: Context) {
         }
         val missing = existing.filter { it.id !in importedById }
         requireUi(merged.isNotEmpty()) { UiException(R.string.error_config_no_usable) }
+        validateImportedProfiles(merged)
         val allProfiles = mergeResolvedProfiles(existing, merged, added)
         val editor = prefs.edit().putString(PROFILES, encodeProfiles(allProfiles))
         if (configuration.diagnosticLogLimitPresent) editor.putInt(DIAGNOSTIC_LOG_LIMIT_MB, configuration.diagnosticLogLimitMb)
@@ -399,6 +401,7 @@ class ConfigStore(context: Context) {
         val incoming = configuration.profiles.map { source -> retainProfileSecrets(source, byId[source.id],
             configuration.secretPresence[source.id] ?: ProfileSecretPresence(),
                 knockHostPresent = configuration.knockHostPresent?.contains(source.id) != false) }
+        validateImportedProfiles(incoming)
         val merged = local + incoming
         val ids = merged.map(ProxyProfile::id).toSet()
         requireUi(ids.size == merged.size) { UiException(R.string.error_config_duplicate_ids) }
@@ -660,6 +663,10 @@ class ConfigStore(context: Context) {
             keep("privateKeyPassphrase", config.privateKey, config.privateKeyPassphrase)
             keep("jumpPrivateKeyPassphrase", config.jumpPrivateKey, config.jumpPrivateKeyPassphrase)
         }
+    }
+
+    private fun validateImportedProfiles(profiles: List<ProxyProfile>) {
+        requireUi(profiles.all { it.config.fitsSocks5CredentialLimits() }) { UiException(R.string.validation_socks5_auth) }
     }
 
     private fun writeProfiles(profiles: List<ProxyProfile>) {

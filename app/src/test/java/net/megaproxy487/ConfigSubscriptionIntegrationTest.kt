@@ -367,6 +367,30 @@ class ConfigSubscriptionIntegrationTest {
         assertTrue(calls.isEmpty())
     }
 
+    @Test fun socks5WireLimitRejectsWholeImportAndRefreshCanUseBackup() = runBlocking {
+        val original = profile("one")
+        bootstrap(original)
+        val before = store.profiles()
+        val max = "я".repeat(127) + "a"
+        val valid = original.copy(config = original.config.copy(username = max, password = max))
+        val invalid = valid.copy(config = valid.config.copy(password = "я".repeat(128)))
+        val bad = document(profile("new"), invalid).toString()
+        assertThrows(UiException::class.java) { store.importConfiguration(ConfigTransfer.importJson(bad)) }
+        assertEquals(before, store.profiles())
+        val badUser = valid.copy(config = valid.config.copy(username = max + "a"))
+        assertFalse(ConfigSubscriptions.refreshNow(context, true, { _, url ->
+            if (url == settings.url) bad else document(badUser).toString()
+        }, { false }))
+        assertEquals(before, store.profiles())
+        assertTrue(store.subscriptionState()!!.failed)
+        assertTrue(ConfigSubscriptions.refreshNow(context, true, { _, url ->
+            if (url == settings.url) bad else document(valid).toString()
+        }, { false }))
+        assertEquals(1, store.subscriptionState()!!.sourceIndex)
+        assertEquals(max, store.profile("one")!!.config.password)
+        assertNull(store.profile("new"))
+    }
+
     @Test fun allSourceFailuresKeepSnapshotAndRecordSafeStatus() = runBlocking {
         bootstrap(profile("one"))
         val before = store.profiles()
