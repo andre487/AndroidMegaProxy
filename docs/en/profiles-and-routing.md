@@ -151,8 +151,16 @@ ignored browser-only or unknown fields. Android exports JSON version 9 and can i
 settings; explicit unsupported transports are rejected. ProxyList exports only standalone
 HTTPS/MASQUE/SOCKS5 endpoints; use JSON for SSH, Jump and other settings.
 
-Passwords and SSH private keys are optional export choices. Omitted secrets preserve existing
-values only for the same endpoint/account; explicit empty values clear them. URL query tokens
+Passwords and SSH private keys are optional export choices. In Android 1.6.0, send an explicit empty value to clear a saved credential during JSON import.
+
+The agreed rules for a future update apply to manual JSON imports and subscription refreshes.
+An existing profile keeps omitted optional settings. A new profile uses defaults. Explicit false
+values and empty lists apply. Omitted proxy or independent jump usernames, passwords and SSH
+private keys clear their stored values, including unreadable encrypted copies. Clearing a key
+also clears its saved passphrase. Include required credentials in every snapshot. The credentials
+used to fetch the subscription stay local during refresh.
+
+URL query tokens
 remain in JSON even when passwords are omitted. Exported credentials/keys are readable: protect
 the file. A JSON export is not a full app backup. [Pinned schemas and examples](../../config-schema/);
 [complete field reference](https://github.com/andre487/MegaProxyConfig/blob/main/docs/field-reference.md).
