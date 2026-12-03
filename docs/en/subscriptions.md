@@ -47,7 +47,7 @@ Supported bodies match manual import: MegaProxy JSON, FoxyProxy JSON, ProxyList
 and SuperProxy text. JSON uses stable IDs; other formats reuse uniquely matching
 owned names, then unique type/host/port. Ambiguous matches get new IDs. Canonical
 snapshots change only explicitly supplied global settings; omitted fields retain
-their local values. Other formats preserve settings they do not represent. The [profile import guide](profiles-and-routing.md) describes credentials in Android 1.6.0 and the agreed rules for future refreshes. An invalid, empty or oversized
+their local values. Other formats preserve settings they do not represent. The [profile import guide](profiles-and-routing.md) explains which fields to include in every snapshot. An invalid, empty or oversized
 snapshot keeps the last working configuration. See the
 [delivery protocol](https://github.com/andre487/MegaProxyConfig/blob/main/docs/subscription-protocol.md).
 
@@ -89,7 +89,6 @@ The complete local profile store is limited to 1,000 profiles, 4,194,304 charact
 and 8 MiB of encoded JSON. Imports, edits and subscription refreshes exceeding these limits
 fail without replacing the previous configuration.
 
-The optional authentication-check host follows the same endpoint/account boundary:
-an omitted `proxy.knockHost` (and absent legacy `browser.knockHost`) retains the
-local value only for the same account. An explicit empty shared field clears it.
+An existing HTTPS profile keeps its authentication-check host when both `proxy.knockHost`
+and legacy `browser.knockHost` are omitted. An explicit empty shared field clears it.
 Changing only this diagnostic host does not require a VPN reconnect.

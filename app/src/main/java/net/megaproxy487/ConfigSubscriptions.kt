@@ -120,11 +120,11 @@ internal fun parseSubscriptionSnapshot(text: String, previous: List<ProxyProfile
             name = source.name.ifBlank { reusable.name },
             countryCode = source.countryCode.ifBlank { reusable.countryCode },
             config = reusable.config.copy(type = source.config.type, host = source.config.host,
-                port = source.config.port, username = source.config.username, password = source.config.password),
+                port = source.config.port, username = source.config.username, password = source.config.password,
+                privateKey = "", jumpUsername = "", jumpPassword = "", jumpPrivateKey = ""),
         )
     }
-    return PortableConfiguration(profiles, null, null, skippedProfiles = list.skippedNonHttps,
-        secretPresence = profiles.associate { it.id to ProfileSecretPresence(password = it.config.password.isNotEmpty()) })
+    return PortableConfiguration(profiles, null, null, skippedProfiles = list.skippedNonHttps)
 }
 
 /** Application scope keeps manual transfers alive across navigation and configuration changes. */

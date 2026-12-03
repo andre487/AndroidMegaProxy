@@ -32,13 +32,12 @@ data class PortableConfiguration(
     val globalConnectionSettings: GlobalConnectionSettings? = null,
     val skippedProfiles: Int = 0,
     val unsupportedProfileIds: Set<String> = emptySet(),
-    val secretPresence: Map<String, ProfileSecretPresence> = emptyMap(),
+    val profileFields: Map<String, Set<String>> = emptyMap(),
     val notice: ConfigImportNotice = ConfigImportNotice(),
     val subscriptionPresent: Boolean = false,
     val subscription: ConfigSubscription? = null,
     val globalSettingFields: Set<String>? = null,
     val diagnosticLogLimitPresent: Boolean = true,
-    val knockHostPresent: Set<String>? = null,
 ) {
     internal fun mergeGlobalSettings(current: GlobalConnectionSettings): GlobalConnectionSettings {
         val incoming = globalConnectionSettings ?: return current
@@ -60,13 +59,6 @@ data class PortableConfiguration(
         )
     }
 }
-
-data class ProfileSecretPresence(
-    val password: Boolean = false,
-    val privateKey: Boolean = false,
-    val jumpPassword: Boolean = false,
-    val jumpPrivateKey: Boolean = false,
-)
 
 object ConfigTransfer {
     const val SCHEMA_ID = "net.megaproxy487.config"
@@ -146,6 +138,7 @@ object ConfigTransfer {
         requireUi(version in 1..SCHEMA_VERSION) { UiException(R.string.error_config_version, version) }
         val array = root.optJSONArray("profiles") ?: throw UiException(R.string.error_config_no_profiles)
         requireUi(array.length() <= MAX_IMPORTED_PROFILES) { UiException(R.string.error_config_too_many, MAX_IMPORTED_PROFILES) }
+        val fieldsById = mutableMapOf<String, Set<String>>()
         val unsupportedIds = mutableSetOf<String>()
         val seenIds = mutableSetOf<String>()
         val decodedProfiles = (0 until array.length()).mapNotNull { index ->
@@ -163,7 +156,9 @@ object ConfigTransfer {
                     return@mapNotNull null
                 }
             }
-            operationResult { decodeProfile(array.getJSONObject(index), index) }.getOrNull()
+            operationResult { decodeProfile(array.getJSONObject(index), index) }.getOrNull()?.also {
+                fieldsById[id] = suppliedProfileFields(array.getJSONObject(index), version, root)
+            }
         }
         requireUi(decodedProfiles.isNotEmpty()) {
             UiException(if (unsupportedIds.isNotEmpty() && unsupportedIds.size == array.length()) R.string.error_config_proxy_type
@@ -203,23 +198,7 @@ object ConfigTransfer {
             } else null,
             skippedProfiles = array.length() - profiles.size,
             unsupportedProfileIds = unsupportedIds,
-            knockHostPresent = (0 until array.length()).mapNotNull { index ->
-                val item = array.optJSONObject(index) ?: return@mapNotNull null
-                if (item.optJSONObject("proxy")?.has("knockHost") == true || item.optJSONObject("browser")?.has("knockHost") == true)
-                    item.optString("id").ifBlank { "import-$index" } else null
-            }.toSet(),
-            secretPresence = (0 until array.length()).mapNotNull { index ->
-                val item = array.optJSONObject(index) ?: return@mapNotNull null
-                val id = item.optString("id").ifBlank { "import-$index" }
-                val proxy = item.optJSONObject("proxy") ?: JSONObject()
-                val jump = proxy.optJSONObject("jump")
-                id to ProfileSecretPresence(
-                    password = proxy.has("password"),
-                    privateKey = proxy.has("privateKey"),
-                    jumpPassword = jump?.has("password") == true,
-                    jumpPrivateKey = jump?.has("privateKey") == true,
-                )
-            }.toMap(),
+            profileFields = fieldsById,
         )
     }
 
@@ -312,6 +291,22 @@ object ConfigTransfer {
             put("allowIpv6", profile.config.allowIpv6)
             put("bypassLocalNetworks", profile.config.bypassLocalNetworks)
         })
+    }
+
+    private fun suppliedProfileFields(item: JSONObject, version: Int, root: JSONObject): Set<String> = buildSet {
+        fun record(group: String, obj: JSONObject?, vararg names: String) {
+            names.filter { obj?.has(it) == true }.forEach { add(if (group.isEmpty()) it else "$group.$it") }
+        }
+        val proxy = item.optJSONObject("proxy")
+        record("", item, "name", "color", "countryCode")
+        record("proxy", proxy, "preferHttp3", "knockHost", "sshProfile", "trustedHostKey", "acceptAnyHostKey", "allowInvalidProxyCertificate")
+        if (item.optJSONObject("browser")?.has("knockHost") == true) add("proxy.knockHost")
+        record("jump", proxy?.optJSONObject("jump"), "sameAuthentication", "trustedHostKey", "acceptAnyHostKey", "allowInvalidProxyCertificate")
+        record("tls", item.optJSONObject("tls"), "fingerprint", "customJa3")
+        record("dns", item.optJSONObject("dns"), "provider", "customDohUrl")
+        record("routing", item.optJSONObject("routing"), "selectedPackages", "routeAllApps", "allowIpv6", "bypassLocalNetworks")
+        record("routing", item.androidSection()?.optJSONObject("routing"), "selectedPackages", "routeAllApps")
+        if (version in 2..5 && root.optJSONObject("routing")?.has("allowIpv6") == true) add("routing.allowIpv6")
     }
 
     private fun decodeProfile(item: JSONObject, index: Int): ProxyProfile {

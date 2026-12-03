@@ -79,7 +79,7 @@
     <string name="export_json_description">JSON · профили и настройки</string>
     <string name="export_proxy_list_description">ProxyList.txt · список прокси</string>
     <string name="include_passwords">Включить пароли</string>
-    <string name="passwords_omitted_message">Пароли не включены; сохранённые сохранятся только для прежнего сервера и логина. В JSON останутся токены из URL.</string>
+    <string name="passwords_omitted_message">При импорте этого файла сохранённые пароли профилей с теми же ID будут удалены. Токены из URL останутся в JSON.</string>
     <string name="include_private_keys">Включить закрытые ключи SSH</string>
     <string name="private_keys_plaintext_warning">Закрытые ключи будут экспортированы в открытом виде.</string>
     <string name="export_secrets_title">Экспортировать секреты в открытом виде?</string>
@@ -98,7 +98,7 @@
     <string name="configuration_import_failed">Не удалось импортировать конфигурацию: %1$s</string>
     <string name="unknown_error">Неизвестная ошибка</string>
     <string name="import_options_title">Проверка импортируемых параметров</string>
-    <string name="import_options_message">Названия, серверы, логины и переданные учётные данные обновятся автоматически. Выберите остальные настройки для замены.</string>
+    <string name="import_options_message">Названия и серверы обновятся автоматически. Если в файле нет логина, пароля или приватного SSH-ключа, сохранённое значение удалится. Выберите остальные настройки для замены.</string>
     <string name="import_global_options">Применить импортированные глобальные настройки</string>
     <string name="import_option_connection">параметры подключения</string>
     <string name="import_option_security">проверка TLS и SSH</string>

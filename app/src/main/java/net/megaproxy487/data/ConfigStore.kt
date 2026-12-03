@@ -267,11 +267,16 @@ class ConfigStore(context: Context) {
                         host = source.config.host,
                         port = source.config.port,
                         username = source.config.username,
-                        password = source.config.password.ifEmpty { current.config.password },
+                        password = source.config.password,
+                        privateKey = source.config.privateKey,
+                        jumpUsername = source.config.jumpUsername,
+                        jumpPassword = source.config.jumpPassword,
+                        jumpPrivateKey = source.config.jumpPrivateKey,
                     ),
                 )
-                allocated[matchIndex] = updated
-                if (updated != current) changed += updated
+                val resolved = retainLocalProfileState(updated, current)
+                allocated[matchIndex] = resolved
+                if (resolved != current) changed += resolved
             } else {
                 val profile = ProxyProfile(
                     id = UUID.randomUUID().toString(),
@@ -305,9 +310,9 @@ class ConfigStore(context: Context) {
         val unchanged = mutableListOf<ProxyProfile>()
         val merged = configuration.profiles.map { source ->
             val current = existingById[source.id]
-            val selected = if (current == null) source else resolveProfile(current, source)
-            val resolved = retainProfileSecrets(selected, current, configuration.secretPresence[source.id] ?: ProfileSecretPresence(),
-                knockHostPresent = configuration.knockHostPresent?.contains(source.id) != false)
+            val options = configuration.mergeProfileOptions(source, current)
+            val selected = if (current == null) options else resolveProfile(current, options)
+            val resolved = retainLocalProfileState(selected, current)
             when {
                 current == null -> added += resolved
                 current == resolved -> unchanged += resolved
@@ -398,9 +403,10 @@ class ConfigStore(context: Context) {
             UiException(R.string.subscription_id_collision)
         }
         val byId = existing.associateBy(ProxyProfile::id)
-        val incoming = configuration.profiles.map { source -> retainProfileSecrets(source, byId[source.id],
-            configuration.secretPresence[source.id] ?: ProfileSecretPresence(),
-                knockHostPresent = configuration.knockHostPresent?.contains(source.id) != false) }
+        val incoming = configuration.profiles.map { source ->
+            val current = byId[source.id]
+            retainLocalProfileState(configuration.mergeProfileOptions(source, current), current)
+        }
         validateImportedProfiles(incoming)
         val merged = local + incoming
         val ids = merged.map(ProxyProfile::id).toSet()

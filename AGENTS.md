@@ -66,7 +66,7 @@ branch names, credentials, signing material, or other secrets.
   JVM checks validate real exports against both schemas. Keep permissive legacy imports; omitted
   transport types default to HTTPS, and profiles with unknown transports are skipped with a warning. Reject snapshots with no usable profiles. Report
   ignored browser settings (except supported HTTPS `browser.knockHost`) and undocumented keys once each in the existing import result, without
-  field values. Unsupported fields are discarded and do not round-trip through Android.
+  field values. Match existing profiles by ID on JSON import and subscription refresh. Preserve omitted optional settings, use defaults for new profiles, and apply explicit false or empty values. Omitted profile credentials clear stored values, including unreadable copies and passphrases for removed SSH keys. Feed authentication stays local on refresh. Unsupported fields are discarded and do not round-trip through Android.
 
 ## Releases and distribution
 

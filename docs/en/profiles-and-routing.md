@@ -153,9 +153,7 @@ HTTPS/MASQUE/SOCKS5 endpoints; use JSON for SSH, Jump and other settings.
 
 If the requested TLS preset is unavailable, Android uses its current default. The import result or subscription refresh status shows the name of that preset.
 
-Passwords and SSH private keys are optional export choices. In Android 1.6.0, send an explicit empty value to clear a saved credential during JSON import.
-
-The agreed rules for a future update apply to manual JSON imports and subscription refreshes.
+Passwords and SSH private keys are optional export choices. Manual JSON import and subscription refresh match profiles by ID.
 An existing profile keeps omitted optional settings. A new profile uses defaults. Explicit false
 values and empty lists apply. Omitted proxy or independent jump usernames, passwords and SSH
 private keys clear their stored values, including unreadable encrypted copies. Clearing a key

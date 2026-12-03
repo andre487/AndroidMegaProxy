@@ -94,12 +94,11 @@ class ConfigStoreIntegrationTest {
         assertFalse(portable.contains(config.jumpPrivateKeyPassphrase.value))
         val incoming = JSONObject(portable).getJSONArray("profiles").getJSONObject(0)
         val proxy = incoming.getJSONObject("proxy")
-        proxy.remove("privateKey")
         proxy.put("privateKeyPassphrase", "foreign")
         importProfile(incoming)
         assertEquals(config.privateKeyPassphrase, store.profile(original.id)!!.config.privateKeyPassphrase)
         assertEquals(config.jumpPrivateKeyPassphrase, store.profile(original.id)!!.config.jumpPrivateKeyPassphrase)
-        proxy.put("privateKey", "replacement")
+        proxy.remove("privateKey")
         importProfile(incoming)
         assertEquals(KeyPassphrase(), store.profile(original.id)!!.config.privateKeyPassphrase)
         assertEquals(config.jumpPrivateKeyPassphrase, store.profile(original.id)!!.config.jumpPrivateKeyPassphrase)
@@ -117,7 +116,7 @@ class ConfigStoreIntegrationTest {
     }
 
     @Test fun sharedKnockHostMergePreservesOmissionAndAcceptsExplicitDisable() {
-        val profile = secretProfile().let { it.copy(config = it.config.copy(authProbeHost = "knock.example")) }
+        val profile = secretProfile().let { it.copy(config = it.config.copy(type = ProxyType.HTTPS, authProbeHost = "knock.example")) }
         store.saveProfile(profile)
         val encoded = ConfigTransfer.encodeProfile(profile, true, true)
         encoded.getJSONObject("proxy").remove("knockHost")
@@ -281,13 +280,10 @@ class ConfigStoreIntegrationTest {
         } catch (error: net.megaproxy487.UiException) {
             assertEquals(net.megaproxy487.R.string.error_credentials_unavailable, error.textId)
         }
-        // An omitted secret preserves the opaque value; an explicit empty value clears it.
-        val exported = JSONObject(ConfigTransfer.exportJson(store, false, false))
-        store.importConfiguration(ConfigTransfer.importJson(exported.toString()))
-        assertEquals("AAAA", JSONArray(prefs.getString("profiles_v2", null))
+        val exported = ConfigTransfer.exportJson(store, false, false)
+        store.importConfiguration(ConfigTransfer.importJson(exported))
+        assertNotEquals("AAAA", JSONArray(prefs.getString("profiles_v2", null))
             .getJSONObject(0).getJSONObject("config").getString("password"))
-        exported.getJSONArray("profiles").getJSONObject(0).getJSONObject("proxy").put("password", "")
-        store.importConfiguration(ConfigTransfer.importJson(exported.toString()))
         assertTrue(store.profile(original.id)!!.config.unreadableSecrets.isEmpty())
     }
 
@@ -344,12 +340,14 @@ class ConfigStoreIntegrationTest {
         assertEquals(quic, global.applyTo(imported.profiles.single().config).customJa3)
     }
 
-    @Test fun importWithoutSecretsPreservesAllExistingCredentials() {
+    @Test fun importWithoutSecretsClearsPasswordsAndPrivateKeys() {
         val original = secretProfile()
         val updated = original.copy(name = "Updated")
         val result = importProfile(ConfigTransfer.encodeProfile(updated, false, false))
         assertEquals(listOf(original.id), result.updated.map { it.id })
-        assertEquals(updated, store.profile(original.id))
+        assertEquals(updated.copy(config = updated.config.copy(
+            password = "", privateKey = "", jumpPassword = "", jumpPrivateKey = "",
+        )), store.profile(original.id))
     }
 
     @Test fun explicitlyEmptyImportedSecretsClearAllExistingCredentials() {

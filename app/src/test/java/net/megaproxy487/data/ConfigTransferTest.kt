@@ -184,7 +184,6 @@ class ConfigTransferTest {
                 password = if (includePasswords) "exit-secret" else "",
                 jumpPassword = if (includePasswords) "jump-secret" else "",
             ), decoded.profiles.single().config)
-            assertEquals(includePasswords, decoded.secretPresence.getValue("chain").jumpPassword)
             assertEquals(includePasswords, raw.contains("jump-secret"))
             assertEquals(includePasswords, raw.contains("exit-secret"))
         }
@@ -315,7 +314,7 @@ class ConfigTransferTest {
     }
 
     @Test
-    fun `json profile id is stable and secret presence is recorded`() {
+    fun `json profile IDs are stable`() {
         val imported = ConfigTransfer.importJson(
             """{"schema":"net.megaproxy487.config","version":7,"profiles":[
               {"id":"generated-server-1","proxy":{"host":"one.example","password":""}},
@@ -324,9 +323,6 @@ class ConfigTransferTest {
         )
 
         assertEquals(listOf("generated-server-1", "generated-server-2"), imported.profiles.map { it.id })
-        assertTrue(imported.secretPresence.getValue("generated-server-1").password)
-        assertFalse(imported.secretPresence.getValue("generated-server-1").privateKey)
-        assertTrue(imported.secretPresence.getValue("generated-server-2").privateKey)
     }
 
     @Test(expected = IllegalArgumentException::class)

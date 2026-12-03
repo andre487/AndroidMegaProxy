@@ -80,7 +80,7 @@
     <string name="export_json_description">JSON · profiles and settings</string>
     <string name="export_proxy_list_description">ProxyList.txt · proxy list</string>
     <string name="include_passwords">Include passwords</string>
-    <string name="passwords_omitted_message">Passwords are omitted; existing ones are kept only for the same server and account. JSON still contains URL tokens.</string>
+    <string name="passwords_omitted_message">Importing this file clears saved passwords for matching profiles. URL tokens remain in the JSON.</string>
     <string name="include_private_keys">Include SSH private keys</string>
     <string name="private_keys_plaintext_warning">Private keys will be exported in plain text.</string>
     <string name="export_secrets_title">Export secrets in plain text?</string>
@@ -99,7 +99,7 @@
     <string name="configuration_import_failed">Could not import the configuration: %1$s</string>
     <string name="unknown_error">Unknown error</string>
     <string name="import_options_title">Review imported options</string>
-    <string name="import_options_message">Names, servers, accounts and supplied credentials update automatically. Choose which other settings to replace.</string>
+    <string name="import_options_message">Names and servers update automatically. Missing usernames, passwords and SSH private keys clear saved values. Choose which other settings to replace.</string>
     <string name="import_global_options">Apply imported global settings</string>
     <string name="import_option_connection">connection options</string>
     <string name="import_option_security">TLS and SSH verification</string>
