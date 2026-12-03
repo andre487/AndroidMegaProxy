@@ -150,7 +150,7 @@ echo "Running Android unit tests"
     cd "$project_dir"
     # Compose's test host Activity is supplied by debugImplementation(ui-test-manifest).
     # Run the same complete JVM suite as PR CI without packaging test hosts in release APKs.
-    ./gradlew testDebugUnitTest
+    ./scripts/retry-download.sh ./gradlew testDebugUnitTest
 )
 
 targets=(
@@ -176,7 +176,7 @@ for target in "${targets[@]}"; do
     (
         cd "$project_dir"
         # Incremental Kotlin compilation across ABIs can change Compose bytecode compared to a clean F-Droid build.
-        ./gradlew assembleRelease -Pkotlin.incremental=false -PmegaproxyVersionVariant="$android_abi" "${nightly_args[@]}"
+        ./scripts/retry-download.sh ./gradlew assembleRelease -Pkotlin.incremental=false -PmegaproxyVersionVariant="$android_abi" "${nightly_args[@]}"
     )
     built_apk="$project_dir/app/build/outputs/apk/release/app-release.apk"
     if [[ ! -f "$built_apk" ]]; then

@@ -30,7 +30,7 @@ def script(name, *args):
 
 def android_build(*tasks):
     run(ROOT / "scripts/build-fdroid-native.sh")
-    run(ROOT / "gradlew", "--no-daemon", *tasks)
+    run(ROOT / "scripts/retry-download.sh", ROOT / "gradlew", "--no-daemon", *tasks)
 
 
 @click.group()

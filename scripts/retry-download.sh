@@ -24,7 +24,19 @@ for ((attempt=0; ; attempt++)); do
     if grep -Eiq 'checksum mismatch|SECURITY ERROR|certificate verify failed|certificate signed by unknown authority' "$log"; then
         exit "${status[0]}"
     fi
-    if ! grep -Eiq "https?://.*($http_status|$transport)|$sdk_error" "$log"; then
+    if [[ ${1##*/} == gradlew ]]; then
+        # Inspect Gradle's failure summaries only. Test output can also mention HTTP 429.
+        if ! awk '
+            /^\* What went wrong:/ { sections++; summary = 1; resolution = 0; next }
+            /^\*/ { summary = 0 }
+            summary && /Could not (resolve|download)/ { resolution = 1 }
+            summary && resolution && /> Could not (GET|HEAD) .https?:\/\/.*Received status code [0-9]+ from server:/ {
+                if ($0 !~ /Received status code 429 from server:/) permanent = 1
+                if (last != sections) { retryable++; last = sections }
+            }
+            END { exit !(sections && retryable == sections && !permanent) }
+        ' "$log"; then exit "${status[0]}"; fi
+    elif ! grep -Eiq "https?://.*($http_status|$transport)|$sdk_error" "$log"; then
         exit "${status[0]}"
     fi
     echo "Dependency download failed temporarily; retrying in ${delay}s." >&2
