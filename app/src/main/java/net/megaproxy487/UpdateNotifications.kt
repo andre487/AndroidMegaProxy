@@ -53,6 +53,13 @@ internal class UpdatePreferences(private val context: Context) {
         if (!enabled && AppUpdates(context).source() == source) cancelAutomaticInstall(context)
     }
 
+    fun installWithVpn(source: UpdateSource): Boolean =
+        source != UpdateSource.FDROID && prefs.getBoolean("install_with_vpn_${source.name}", false)
+
+    fun setInstallWithVpn(source: UpdateSource, enabled: Boolean) = synchronized(automaticInstallLock) {
+        if (source != UpdateSource.FDROID) prefs.edit().putBoolean("install_with_vpn_${source.name}", enabled).apply()
+    }
+
     val lastBackgroundTime: Long get() = prefs.getLong("background_at", 0)
     val lastBackgroundResult: String? get() = prefs.getString("background_result", null)
     val lastBackgroundSource: String? get() = prefs.getString("background_source", null)

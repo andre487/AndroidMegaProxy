@@ -38,7 +38,12 @@ internal suspend fun submitAutomaticUpdate(
 ): Boolean {
     val prefs = UpdatePreferences(context)
     fun eligible(): Boolean {
-        if (!prefs.autoInstall(update.source) || VpnRuntimeState.connection.value != VpnConnectionState.DISCONNECTED) return false
+        if (!prefs.autoInstall(update.source)) return false
+        when (VpnRuntimeState.connection.value) {
+            VpnConnectionState.CONNECTING -> return false
+            VpnConnectionState.CONNECTED -> if (!prefs.installWithVpn(update.source)) return false
+            VpnConnectionState.DISCONNECTED -> Unit
+        }
         if ((Build.VERSION.SDK_INT < 31 || prefs.needsInstallConfirmation(update)) && !UpdateNotifications.enabled(context)) return false
         val pending = prefs.pending() ?: return false
         return pending.source == update.source && pending.version == update.version && context.packageManager.canRequestPackageInstalls()

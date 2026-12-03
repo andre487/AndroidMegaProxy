@@ -73,6 +73,15 @@ internal class UpdatesViewModel @JvmOverloads constructor(
     var autoInstall by mutableStateOf(false)
         private set
 
+    var installWithVpn by mutableStateOf(false)
+        private set
+
+    fun changeInstallWithVpn(enabled: Boolean) {
+        val channel = source ?: return
+        UpdatePreferences(getApplication()).setInstallWithVpn(channel, enabled)
+        installWithVpn = enabled
+    }
+
     fun setAutoInstall(channel: UpdateSource, enabled: Boolean) {
         if (source != channel) return
         val prefs = UpdatePreferences(getApplication())
@@ -149,6 +158,7 @@ internal class UpdatesViewModel @JvmOverloads constructor(
         val prefs = UpdatePreferences(getApplication())
         automatic = prefs.automatic
         val channel = source
+        installWithVpn = channel != null && prefs.installWithVpn(channel)
         autoInstall = channel != null && prefs.autoInstall(channel)
         if (channel != null && autoInstall && !getApplication<Application>().packageManager.canRequestPackageInstalls()) {
             setAutoInstall(channel, false)
@@ -199,23 +209,26 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
     }
     var consent by rememberSaveable { mutableStateOf(false) }
     var permissionChannel by rememberSaveable { mutableStateOf<UpdateSource?>(null) }
-    fun finishEnable(channel: UpdateSource, granted: Boolean) {
+    var permissionWithVpn by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    fun finishEnable(channel: UpdateSource, granted: Boolean, withVpn: Boolean?) {
         if (channel != model.source) return
+        if (granted && withVpn != null) model.changeInstallWithVpn(withVpn)
         model.setAutoInstall(channel, granted)
         val text = if (granted) activity.uiText(R.string.update_auto_granted, activity.uiText(channel.channelLabel))
             else activity.uiText(R.string.update_auto_denied)
         android.widget.Toast.makeText(activity, text, android.widget.Toast.LENGTH_LONG).show()
     }
     val installPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        permissionChannel?.let { finishEnable(it, activity.packageManager.canRequestPackageInstalls()) }
+        permissionChannel?.let { finishEnable(it, activity.packageManager.canRequestPackageInstalls(), permissionWithVpn) }
         permissionChannel = null
     }
-    fun changeAutoInstall(channel: UpdateSource, enabled: Boolean) {
+    fun changeAutoInstall(channel: UpdateSource, enabled: Boolean, withVpn: Boolean? = null) {
         if (!enabled) {
             model.setAutoInstall(channel, false)
         } else if (activity.packageManager.canRequestPackageInstalls()) {
-            finishEnable(channel, true)
+            finishEnable(channel, true, withVpn)
         } else {
+            permissionWithVpn = withVpn
             permissionChannel = channel
             try {
                 installPermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -306,6 +319,14 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
                 onCheckedChange = { enabled ->
                     changeAutoInstall(channel, enabled)
                 })
+            if (model.autoInstall) {
+                val vpnLabel = stringResource(R.string.update_install_with_vpn)
+                Text(vpnLabel)
+                Text(stringResource(R.string.update_install_with_vpn_notice))
+                Switch(checked = model.installWithVpn, enabled = model.automatic && !model.busy,
+                    modifier = Modifier.semantics { contentDescription = vpnLabel },
+                    onCheckedChange = model::changeInstallWithVpn)
+            }
         }
         Button(onClick = model::check, enabled = model.source != null && !model.busy) {
             Text(stringResource(R.string.update_check))
@@ -358,6 +379,7 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
     val candidate = model.update
     if (consent && candidate != null && candidate.source != UpdateSource.FDROID) {
         var enableForFuture by rememberSaveable(candidate.source, candidate.version) { mutableStateOf(false) }
+        var withVpn by rememberSaveable(candidate.source, candidate.version) { mutableStateOf(model.installWithVpn) }
         val offerAutoInstall = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !(model.automatic && model.autoInstall)
         AlertDialog(
             onDismissRequest = { consent = false },
@@ -370,16 +392,22 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
                         Checkbox(enableForFuture, null)
                         Text(stringResource(if (candidate.source == UpdateSource.GITHUB_NIGHTLY) R.string.update_auto_install_future else R.string.update_auto_install_future_stable))
                     }
-                    if (enableForFuture) {
-                        if (!model.automatic) Text(stringResource(R.string.update_auto_install_daily))
-                        Text(stringResource(R.string.update_future_when_disconnected))
+                    if (enableForFuture && !model.automatic) Text(stringResource(R.string.update_auto_install_daily))
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (!offerAutoInstall || enableForFuture)) {
+                    Row(Modifier.fillMaxWidth().toggleable(withVpn, role = Role.Checkbox) { withVpn = it },
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(withVpn, null)
+                        Text(stringResource(R.string.update_install_with_vpn))
                     }
+                    Text(stringResource(if (withVpn) R.string.update_install_with_vpn_notice else R.string.update_future_when_disconnected))
                 }
             } },
             confirmButton = { TextButton(onClick = {
                 consent = false
                 model.download()
-                if (offerAutoInstall && enableForFuture) changeAutoInstall(candidate.source, true)
+                if (offerAutoInstall && enableForFuture) changeAutoInstall(candidate.source, true, withVpn)
+                else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !offerAutoInstall) model.changeInstallWithVpn(withVpn)
             }) {
                 Text(stringResource(R.string.update_download))
             } },

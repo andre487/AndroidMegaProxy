@@ -69,6 +69,26 @@ class UpdatesUiTest : MainUiTestBase() {
         assertEquals(UpdateSource.GITHUB, AppUpdates(activity).source())
     }
 
+    @Test fun connectedVpnSwitchFollowsTheSelectedChannelsInstallPreference() {
+        org.robolectric.Shadows.shadowOf(activity.packageManager).setCanRequestPackageInstalls(true)
+        val model = UpdatesViewModel(activity.application)
+        model.select(UpdateSource.GITHUB)
+        content { UpdatesScreen(activity, {}, model) }
+        val toggle = compose.onNodeWithContentDescription(text(R.string.update_install_with_vpn))
+        toggle.assertDoesNotExist()
+        compose.runOnIdle { model.setAutoInstall(UpdateSource.GITHUB, true) }
+        toggle.assertIsOff().performScrollTo().performClick()
+        compose.runOnIdle {
+            model.select(UpdateSource.GITHUB_NIGHTLY)
+            model.setAutoInstall(UpdateSource.GITHUB_NIGHTLY, true)
+        }
+        toggle.assertIsOff()
+        compose.runOnIdle { model.select(UpdateSource.GITHUB) }
+        toggle.assertIsOn()
+        compose.runOnIdle { model.select(UpdateSource.FDROID) }
+        toggle.assertDoesNotExist()
+    }
+
     @Test fun installAccessIsRequestedOnlyByTheSelectedGithubChannelSwitch() {
         org.robolectric.Shadows.shadowOf(activity.packageManager).setCanRequestPackageInstalls(false)
         val model = UpdatesViewModel(activity.application)
@@ -107,15 +127,18 @@ class UpdatesUiTest : MainUiTestBase() {
         node(R.string.update_download).performScrollTo().performClick()
         compose.onNodeWithText(activity.uiText(R.string.update_download_title_nightly, "99.0.0")).assertExists()
         node(R.string.update_auto_install_future).assertIsOff().performClick()
+        node(R.string.update_install_with_vpn).assertIsOff().performClick()
         node(R.string.update_auto_install_daily).assertExists()
         node(R.string.cancel).performClick()
         compose.runOnIdle {
             assertNull(shadow.nextStartedActivity)
             assertEquals(0, downloads)
+            assertFalse(prefs.installWithVpn(UpdateSource.GITHUB_NIGHTLY))
             assertFalse(prefs.automatic)
         }
         node(R.string.update_download).performScrollTo().performClick()
         node(R.string.update_auto_install_future).assertIsOff().performClick()
+        node(R.string.update_install_with_vpn).assertIsOff().performClick()
         compose.onNode(hasText(text(R.string.update_download)) and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         compose.runOnIdle {
             val request = shadow.nextStartedActivityForResult.intent
@@ -128,6 +151,7 @@ class UpdatesUiTest : MainUiTestBase() {
         compose.runOnIdle {
             assertEquals(activity.uiText(R.string.update_auto_granted, "Nightly"), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
             assertTrue(prefs.automatic)
+            assertTrue(prefs.installWithVpn(UpdateSource.GITHUB_NIGHTLY))
             assertTrue(prefs.autoInstall(UpdateSource.GITHUB_NIGHTLY))
             assertFalse(prefs.autoInstall(UpdateSource.GITHUB))
         }
