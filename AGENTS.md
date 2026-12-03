@@ -64,8 +64,7 @@ branch names, credentials, signing material, or other secrets.
 - Vendor MegaProxyConfig schemas/examples with commit and SHA-256 in `config-schema/`. Update only
   through `uv run manage.py renew-config-schema [--ref FULL_SHA]`; CI never fetches upstream.
   JVM checks validate real exports against both schemas. Keep permissive legacy imports; omitted
-  transport types default to HTTPS, but explicit unsupported transports fail instead of changing
-  protocol. Report
+  transport types default to HTTPS, and profiles with unknown transports are skipped with a warning. Reject snapshots with no usable profiles. Report
   ignored browser settings (except supported HTTPS `browser.knockHost`) and undocumented keys once each in the existing import result, without
   field values. Unsupported fields are discarded and do not round-trip through Android.
 

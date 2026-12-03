@@ -130,7 +130,7 @@ class ConfigTransferTest {
     }
 
     @Test
-    fun `explicit unsupported transports fail instead of becoming HTTPS or disappearing`() {
+    fun `unsupported transports are skipped and counted without becoming HTTPS`() {
         for (version in listOf(1, 8)) {
             for (type in listOf("SOCKS4", "HTTP", "FUTURE_PROXY")) {
                 val root = JSONObject().put("schema", "net.megaproxy487.config").put("version", version)
@@ -138,9 +138,9 @@ class ConfigTransferTest {
                         JSONObject().put("type", "HTTPS").put("host", "proxy.example")))
                         .put(JSONObject().put("id", "unsupported").put("proxy",
                             JSONObject().put("type", type).put("host", "unsupported.example"))))
-                val failure = runCatching { ConfigTransfer.importJson(root.toString()) }.exceptionOrNull()
-                assertTrue(failure is net.megaproxy487.UiException)
-                assertEquals(net.megaproxy487.R.string.error_config_proxy_type, (failure as net.megaproxy487.UiException).textId)
+                val imported = ConfigTransfer.importJson(root.toString())
+                assertEquals(listOf("valid"), imported.profiles.map { it.id })
+                assertEquals(1, imported.skippedProfiles)
             }
         }
         val legacy = ConfigTransfer.importJson("""{"schema":"net.megaproxy487.config","version":1,"profiles":[{"proxy":{"host":"proxy.example"}}]}""")

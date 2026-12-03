@@ -79,6 +79,32 @@ class ConfigSubscriptionIntegrationTest {
         assertFalse(store.subscriptionState()!!.tlsPresetReset)
     }
 
+    @Test fun unknownTransportIsSkippedWithItsReferencesAndWarnsWithoutRejectingOtherProfiles() {
+        bootstrap(profile("one"))
+        for (version in listOf(8, 9)) {
+            val root = document(profile("one")).put("version", version)
+            val profiles = root.getJSONArray("profiles")
+            val future = JSONObject().put("id", "future").put("proxy", JSONObject().put("type", "FUTURE"))
+            profiles.put(future)
+            root.put("activeProfileId", "future").put("android", JSONObject().put("alwaysOnProfileId", "future"))
+            root.put("failover", JSONObject().put("profileIds", JSONArray(listOf("future", "one"))))
+            fun parse() = parseSubscriptionSnapshot(root.toString(), emptyList())
+            val snapshot = parse()
+            assertNull(snapshot.activeProfileId)
+            assertNull(snapshot.alwaysOnProfileId)
+            assertEquals(listOf("one"), snapshot.globalConnectionSettings!!.failoverProfileIds)
+            apply(snapshot)
+            assertTrue(store.subscriptionState()!!.ignoredProfilesOrFields)
+            assertNull(store.profile("future"))
+            root.put("activeProfileId", "missing")
+            assertTrue(runCatching { parse() }.isFailure)
+            root.remove("activeProfileId")
+            profiles.remove(0)
+            assertThrows(UiException::class.java) { parse() }
+            assertNotNull(store.profile("one"))
+        }
+    }
+
     @Test fun snapshotsValidateBothPortableVersionsAndRejectFutureVersions() {
         val json = document(profile("one"))
         for (version in listOf(8, 9)) {

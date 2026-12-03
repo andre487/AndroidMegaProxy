@@ -148,7 +148,7 @@ force-stop still apply. Use **Settings → Battery settings** if Android restric
 
 Import MegaProxy JSON, ProxyList, FoxyProxy JSON or supported SuperProxy text. Import reports
 ignored browser-only or unknown fields. Android exports JSON version 9 and can import versions 1–9. JSON preserves stable profile IDs and portable
-settings; explicit unsupported transports are rejected. ProxyList exports only standalone
+settings; profiles with unknown transport types are skipped with a warning. If none are usable, the import leaves the current configuration in place. ProxyList exports only standalone
 HTTPS/MASQUE/SOCKS5 endpoints; use JSON for SSH, Jump and other settings.
 
 If the requested TLS preset is unavailable, Android uses its current default. The import result or subscription refresh status shows the name of that preset.

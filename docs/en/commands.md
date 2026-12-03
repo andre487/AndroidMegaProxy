@@ -91,7 +91,7 @@ Containers/networks are removed on exit; forcibly killed runs may need `megaprox
 
 `renew-config-schema [--ref FULL_SHA]` fetches MegaProxyConfig through authenticated `gh`; commit
 schemas, examples, license and SHA-256 lock together. CI only reads the vendored snapshot.
-Legacy import remains permissive; explicit unsupported transports fail. Update Python dependencies with `uv lock --upgrade`, review `uv.lock`, and run affected checks.
+Legacy import remains permissive. Unsupported transport profiles are skipped with a warning. Update Python dependencies with `uv lock --upgrade`, review `uv.lock`, and run affected checks.
 
 For local signed builds, prepare the pinned gomobile tools with an Android build command first.
 `release artifacts` reads `MEGAPROXY_KEYSTORE_PATH`, `MEGAPROXY_KEY_ALIAS`,

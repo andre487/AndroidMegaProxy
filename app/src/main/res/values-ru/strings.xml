@@ -52,7 +52,7 @@
     <string name="import_action">Импорт</string>
     <string name="export_action">Экспорт</string>
     <string name="config_import_summary">Добавлено: %1$d, обновлено: %2$d, без изменений: %3$d.</string>
-    <string name="config_import_skipped">Пропущено некорректных профилей: %1$d.</string>
+    <string name="config_import_skipped">Пропущено профилей с ошибками или неподдерживаемым типом: %1$d.</string>
     <string name="config_import_missing_passwords">Профилей без пароля: %1$d.</string>
     <string name="config_import_always_on_reconnect">Переподключите VPN, чтобы применить импортированный профиль постоянного VPN.</string>
     <string name="config_import_browser_fields">Конфигурация содержит настройки для браузеров. На Android они игнорируются.</string>

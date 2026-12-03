@@ -31,6 +31,7 @@ data class PortableConfiguration(
     val diagnosticLogLimitMb: Int = 3,
     val globalConnectionSettings: GlobalConnectionSettings? = null,
     val skippedProfiles: Int = 0,
+    val unsupportedProfileIds: Set<String> = emptySet(),
     val secretPresence: Map<String, ProfileSecretPresence> = emptyMap(),
     val notice: ConfigImportNotice = ConfigImportNotice(),
     val subscriptionPresent: Boolean = false,
@@ -145,22 +146,28 @@ object ConfigTransfer {
         requireUi(version in 1..SCHEMA_VERSION) { UiException(R.string.error_config_version, version) }
         val array = root.optJSONArray("profiles") ?: throw UiException(R.string.error_config_no_profiles)
         requireUi(array.length() <= MAX_IMPORTED_PROFILES) { UiException(R.string.error_config_too_many, MAX_IMPORTED_PROFILES) }
-        if (version >= 7) requireUi((0 until array.length()).all { index ->
-            array.optJSONObject(index)?.optString("id")?.let { it.isNotBlank() && it.length <= 256 } == true
-        }) { UiException(R.string.error_config_stable_ids) }
-        // Omitted legacy types retain HTTPS; an explicit unsupported transport
-        // must never be silently converted or lost among otherwise valid profiles.
-        requireUi((0 until array.length()).all { index ->
-            val type = array.optJSONObject(index)?.optJSONObject("proxy")?.optString("type").orEmpty()
-            type.isBlank() || ProxyType.entries.any { it.name == type }
-        }) { UiException(R.string.error_config_proxy_type) }
-        val decoded = (0 until array.length()).map { index ->
-            operationResult { decodeProfile(array.getJSONObject(index), index) }
+        val unsupportedIds = mutableSetOf<String>()
+        val seenIds = mutableSetOf<String>()
+        val decodedProfiles = (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index)
+            val rawId = item?.optString("id").orEmpty()
+            if (version >= 7) requireUi(rawId.isNotBlank() && rawId.length <= 256) { UiException(R.string.error_config_stable_ids) }
+            val id = rawId.ifBlank { "import-$index" }
+            requireUi(seenIds.add(id)) { UiException(R.string.error_config_duplicate_ids) }
+            val proxy = item?.optJSONObject("proxy")
+            if (proxy != null && proxy.has("type")) {
+                val type = proxy.opt("type")
+                requireUi(type is String && type.isNotBlank()) { UiException(R.string.error_config_invalid) }
+                if (ProxyType.entries.none { it.name == type }) {
+                    unsupportedIds.add(id)
+                    return@mapNotNull null
+                }
+            }
+            operationResult { decodeProfile(array.getJSONObject(index), index) }.getOrNull()
         }
-        val decodedProfiles = decoded.mapNotNull(Result<ProxyProfile>::getOrNull)
-        requireUi(decodedProfiles.isNotEmpty()) { UiException(R.string.error_config_no_usable) }
-        requireUi(decodedProfiles.map(ProxyProfile::id).distinct().size == decodedProfiles.size) {
-            UiException(R.string.error_config_duplicate_ids)
+        requireUi(decodedProfiles.isNotEmpty()) {
+            UiException(if (unsupportedIds.isNotEmpty() && unsupportedIds.size == array.length()) R.string.error_config_proxy_type
+                else R.string.error_config_no_usable)
         }
         val legacyIpv6 = root.optJSONObject("routing")?.optBoolean("allowIpv6", false) ?: false
         val profiles = if (version in 2..5) decodedProfiles.map {
@@ -185,15 +192,17 @@ object ConfigTransfer {
                 else operationResult { ConfigSubscription.fromJson(root.getJSONObject("subscription")) }
                     .getOrElse { throw UiException(R.string.subscription_invalid) },
             profiles = profiles,
-            activeProfileId = root.optString("activeProfileId").ifBlank { null },
-            alwaysOnProfileId = (android?.takeIf { it.has("alwaysOnProfileId") } ?: root).optString("alwaysOnProfileId").ifBlank { null },
+            activeProfileId = root.optString("activeProfileId").takeIf { it.isNotBlank() && it !in unsupportedIds },
+            alwaysOnProfileId = (android?.takeIf { it.has("alwaysOnProfileId") } ?: root).optString("alwaysOnProfileId").takeIf { it.isNotBlank() && it !in unsupportedIds },
             diagnosticLogLimitMb = root.optInt("diagnosticLogLimitMb", 3).coerceIn(1, 100),
             globalConnectionSettings = if (version >= 2 && (globalFields.isNotEmpty() || version < 4)) {
-                decodeGlobalSettings(tlsPreset ?: TlsProfile.DEFAULT, tls, ssh, routing, failover).let { global ->
+                decodeGlobalSettings(tlsPreset ?: TlsProfile.DEFAULT, tls, ssh, routing, failover).let { settings ->
+                    val global = settings.copy(failoverProfileIds = settings.failoverProfileIds.filterNot(unsupportedIds::contains))
                     if (version < 4) global.copy(sshProfile = profiles.first().config.sshProfile) else global
                 }
             } else null,
-            skippedProfiles = decoded.count(Result<ProxyProfile>::isFailure),
+            skippedProfiles = array.length() - profiles.size,
+            unsupportedProfileIds = unsupportedIds,
             knockHostPresent = (0 until array.length()).mapNotNull { index ->
                 val item = array.optJSONObject(index) ?: return@mapNotNull null
                 if (item.optJSONObject("proxy")?.has("knockHost") == true || item.optJSONObject("browser")?.has("knockHost") == true)

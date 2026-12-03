@@ -90,7 +90,7 @@ internal fun parseSubscriptionSnapshot(text: String, previous: List<ProxyProfile
     if (root != null && ConfigTransfer.isSupportedSchema(root.optString("schema"))) {
         val value = ConfigTransfer.importJson(root, acceptSubscription = true)
         if (root.optInt("version") >= 8) validateSubscriptionConfiguration(root)
-        val ids = value.profiles.map(ProxyProfile::id).toSet()
+        val ids = value.profiles.map(ProxyProfile::id).toSet() + value.unsupportedProfileIds
         for (key in listOf("activeProfileId", "alwaysOnProfileId")) {
             val owner = if (key == "alwaysOnProfileId") root.androidSection()?.takeIf { it.has(key) } ?: root else root
             if (owner.has(key) && !owner.isNull(key)) require(owner.get(key) is String && owner.getString(key) in ids)
