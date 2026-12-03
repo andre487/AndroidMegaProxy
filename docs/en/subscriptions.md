@@ -36,7 +36,10 @@ You can also bootstrap by importing a complete configuration with this fragment:
 Imported profiles become owned by this subscription. A subscription configured in
 Settings initially owns no local profiles. A successful update replaces its owned
 profiles and removes those missing from the snapshot, preserving separately added
-profiles. A conflicting ID belonging to a local profile rejects that source.
+profiles. New IDs create profiles managed by the subscription.
+If any incoming ID belongs to a separately managed profile, the entire snapshot is rejected and
+Android tries the next source. This also applies to **Update now**. To transfer a local profile
+to the subscription, manually import a configuration containing both the profile and the subscription.
 Surviving selections remain; removed selections use the downloaded
 `activeProfileId`, then the first downloaded profile. Bootstrap never starts VPN.
 
