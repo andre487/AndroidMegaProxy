@@ -400,7 +400,7 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
                         Checkbox(withVpn, null)
                         Text(stringResource(R.string.update_install_with_vpn))
                     }
-                    Text(stringResource(if (withVpn) R.string.update_install_with_vpn_notice else R.string.update_future_when_disconnected))
+                    if (withVpn) Text(stringResource(R.string.update_install_with_vpn_notice))
                 }
             } },
             confirmButton = { TextButton(onClick = {
