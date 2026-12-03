@@ -48,6 +48,29 @@ class DownloadRetryTest(unittest.TestCase):
             self.run_command("gomobile", NETWORK_ERROR, 5), (23, 4, ["2", "4", "8"])
         )
 
+    def test_gradle_dependency_rate_limit_uses_exponential_backoff(self):
+        failure = (
+            "* What went wrong:\n> Could not resolve all artifacts for configuration 'classpath'.\n"
+            "   > Could not GET 'https://repo.maven.apache.org/maven2/example.pom'. "
+            "Received status code 429 from server: Too Many Requests\n* Try:"
+        )
+        self.assertEqual(self.run_command("gradlew", failure, 2), (0, 3, ["2", "4"]))
+        self.assertEqual(
+            self.run_command("gradlew", failure, 4), (23, 4, ["2", "4", "8"])
+        )
+        test_failure = "* What went wrong:\n> There were failing tests.\n* Try:"
+        for message in (
+            failure.replace("429", "404"),
+            failure.replace(
+                "* Try:",
+                "   > Could not HEAD 'https://example.org/file'. Received status code 403 from server: Forbidden",
+            ),
+            failure + "\n" + test_failure,
+            test_failure + "\nGET https://example.org: 429 Too Many Requests",
+        ):
+            with self.subTest(message=message):
+                self.assertEqual(self.run_command("gradlew", message, 1), (23, 1, []))
+
     def test_sdk_download_has_one_retry(self):
         self.assertEqual(
             self.run_command(
