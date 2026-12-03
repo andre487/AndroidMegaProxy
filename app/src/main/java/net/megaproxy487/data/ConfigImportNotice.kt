@@ -6,6 +6,7 @@ import org.json.JSONObject
 data class ConfigImportNotice(
     val browserFields: Boolean = false,
     val unknownFields: Boolean = false,
+    val tlsPresetReset: Boolean = false,
 )
 
 internal fun JSONObject.androidSection(): JSONObject? = optJSONObject("android")?.takeIf {

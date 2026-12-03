@@ -1,5 +1,6 @@
 package net.megaproxy487
 
+import net.megaproxy487.model.TlsProfile
 import androidx.compose.runtime.collectAsState
 
 import android.app.Activity
@@ -85,6 +86,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import net.megaproxy487.data.ConfigStore
+import net.megaproxy487.data.mergeProfileOptions
 import net.megaproxy487.data.ConfigIoDispatcher
 import net.megaproxy487.data.ConfigExportFormat
 import net.megaproxy487.data.ConfigTransfer
@@ -343,6 +345,8 @@ internal fun ProfilesScreen(activity: Activity, onBack: () -> Unit, onEditProfil
                     .takeIf { missingPasswords > 0 },
                 activity.uiText(R.string.config_import_always_on_reconnect)
                     .takeIf { ProxyVpnService.isAlwaysOnMode && ProxyVpnService.isRunning },
+                activity.uiText(R.string.config_import_tls_reset, activity.uiText(TlsProfile.currentDefault.titleRes))
+                    .takeIf { configuration.notice.tlsPresetReset },
                 activity.uiText(R.string.config_import_browser_fields)
                     .takeIf { configuration.notice.browserFields },
                 activity.uiText(R.string.config_import_unknown_fields)
@@ -363,14 +367,16 @@ internal fun ProfilesScreen(activity: Activity, onBack: () -> Unit, onEditProfil
                 val existing = store.profiles().associateBy(ProxyProfile::id)
                 val profileReviews = configuration.profiles.mapNotNull { imported ->
                     val current = existing[imported.id] ?: return@mapNotNull null
-                    profileOptionGroups(current, imported)
+                    val merged = configuration.mergeProfileOptions(imported, current)
+                    profileOptionGroups(current, merged)
                         .takeIf(List<Int>::isNotEmpty)
-                        ?.let { ProfileOptionsReview(imported, it) }
+                        ?.let { ProfileOptionsReview(merged, it) }
                 }
-                val importedGlobal = configuration.globalConnectionSettings
+                val currentGlobal = store.globalConnectionSettings()
+                val importedGlobal = configuration.globalConnectionSettings?.let { configuration.mergeGlobalSettings(currentGlobal) }
                 val globalChanged = importedGlobal != null && (
-                    importedGlobal != store.globalConnectionSettings() ||
-                        configuration.diagnosticLogLimitMb != store.diagnosticLogLimitMb() ||
+                    importedGlobal != currentGlobal ||
+                        configuration.diagnosticLogLimitPresent && configuration.diagnosticLogLimitMb != store.diagnosticLogLimitMb() ||
                         configuration.activeProfileId?.let { it != store.activeProfileId() } == true ||
                         configuration.alwaysOnProfileId?.let { it != store.alwaysOnProfileId() } == true
                     )

@@ -55,6 +55,56 @@ class ConfigSubscriptionIntegrationTest {
     private fun apply(value: PortableConfiguration, running: Boolean = false) = store.applySubscriptionSnapshot(
         store.subscriptionState()!!.generation, value, 0, 1000, running)
 
+    @Test fun effectiveTlsPresetResetIsReportedOnImportAndPersistedUntilNextSuccessfulRefresh() {
+        bootstrap(profile("one"))
+        val root = document(profile("one")).put("version", 9)
+        val legacy = JSONObject().put("fingerprint", "EDGE_ANDROID")
+        val androidTls = JSONObject()
+        root.put("tls", legacy).put("android", JSONObject().put("version", 1).put("tls", androidTls))
+        for (preset in listOf(null, "default", "DEFAULT", "CHROME_ANDROID", "SAMSUNG_INTERNET")) {
+            androidTls.put("fingerprint", preset)
+            val reset = preset == null || preset == "SAMSUNG_INTERNET"
+            val imported = ConfigTransfer.importJson(root.toString())
+            assertEquals(reset, imported.notice.tlsPresetReset)
+            val expected = if (preset == "CHROME_ANDROID") TlsProfile.CHROME_ANDROID else TlsProfile.DEFAULT
+            assertEquals(expected, imported.globalConnectionSettings!!.tlsProfile)
+            apply(parseSubscriptionSnapshot(root.toString(), emptyList()))
+            assertEquals(reset, store.subscriptionState()!!.tlsPresetReset)
+        }
+        root.remove("tls")
+        androidTls.remove("fingerprint")
+        val omitted = parseSubscriptionSnapshot(root.toString(), emptyList())
+        assertFalse(omitted.notice.tlsPresetReset)
+        apply(omitted)
+        assertFalse(store.subscriptionState()!!.tlsPresetReset)
+    }
+
+    @Test fun unknownTransportIsSkippedWithItsReferencesAndWarnsWithoutRejectingOtherProfiles() {
+        bootstrap(profile("one"))
+        for (version in listOf(8, 9)) {
+            val root = document(profile("one")).put("version", version)
+            val profiles = root.getJSONArray("profiles")
+            val future = JSONObject().put("id", "future").put("proxy", JSONObject().put("type", "FUTURE"))
+            profiles.put(future)
+            root.put("activeProfileId", "future").put("android", JSONObject().put("alwaysOnProfileId", "future"))
+            root.put("failover", JSONObject().put("profileIds", JSONArray(listOf("future", "one"))))
+            fun parse() = parseSubscriptionSnapshot(root.toString(), emptyList())
+            val snapshot = parse()
+            assertNull(snapshot.activeProfileId)
+            assertNull(snapshot.alwaysOnProfileId)
+            assertEquals(listOf("one"), snapshot.globalConnectionSettings!!.failoverProfileIds)
+            apply(snapshot)
+            assertTrue(store.subscriptionState()!!.ignoredProfilesOrFields)
+            assertNull(store.profile("future"))
+            root.put("activeProfileId", "missing")
+            assertTrue(runCatching { parse() }.isFailure)
+            root.remove("activeProfileId")
+            profiles.remove(0)
+            assertThrows(UiException::class.java) { parse() }
+            assertNotNull(store.profile("one"))
+        }
+    }
+
     @Test fun snapshotsValidateBothPortableVersionsAndRejectFutureVersions() {
         val json = document(profile("one"))
         for (version in listOf(8, 9)) {
@@ -116,7 +166,7 @@ class ConfigSubscriptionIntegrationTest {
         store.saveProfile(local)
         val snapshot = document(endpoint)
         val proxy = snapshot.getJSONArray("profiles").getJSONObject(0).getJSONObject("proxy")
-        proxy.put("privateKeyPassphrase", "from subscription")
+        proxy.put("privateKey", "original").put("privateKeyPassphrase", "from subscription")
         assertTrue(apply(parseSubscriptionSnapshot(snapshot.toString(), store.profiles())))
         assertEquals(local.config.privateKeyPassphrase, store.profile("ssh")!!.config.privateKeyPassphrase)
         proxy.put("privateKey", "rotated")
@@ -236,7 +286,7 @@ class ConfigSubscriptionIntegrationTest {
         val started = store.effectiveConnectionProfile()
         val tokenAtStart = store.pendingReconnectToken()
         val updated = profile("one").let { it.copy(config = it.config.copy(password = "rotated")) }
-        apply(PortableConfiguration(listOf(updated), "one", "one", secretPresence = mapOf("one" to ProfileSecretPresence(password = true))), running = false)
+        apply(PortableConfiguration(listOf(updated), "one", "one"), running = false)
         assertFalse(store.hasPendingReconnect())
         val token = store.reconcileStartedConfiguration(started.id, started.config, tokenAtStart)
         assertNotNull(token)
@@ -335,14 +385,46 @@ class ConfigSubscriptionIntegrationTest {
         assertFalse(store.isConnectionDesired())
     }
 
-    @Test fun omittedProfileSecretsSurviveAndExplicitEmptyClears() {
-        val original = profile("one").copy(config = profile("one").config.copy(username = "user", password = "proxy-secret"))
-        bootstrap(original)
-        apply(PortableConfiguration(listOf(original.copy(config = original.config.copy(password = ""))), null, null))
-        assertEquals("proxy-secret", store.profile("one")!!.config.password)
-        apply(PortableConfiguration(listOf(original.copy(config = original.config.copy(password = ""))), null, null,
-            secretPresence = mapOf("one" to ProfileSecretPresence(password = true))))
-        assertEquals("", store.profile("one")!!.config.password)
+    @Test fun partialProfilesPreserveOptionsButClearCredentialsOnManualImportAndRefresh() {
+        val previous = profile("one").let { it.copy(name = "Work", colorIndex = 7, countryCode = "DE",
+            config = it.config.copy(type = ProxyType.SSH_JUMP, jumpHost = "jump.example", sameJumpAuthentication = false,
+                username = "alice", password = "pw", privateKey = "key", jumpUsername = "bob", jumpPassword = "jp",
+                jumpPrivateKey = "jk", allowIpv6 = true, selectedPackages = setOf("example.app"),
+                dnsProvider = DnsProvider.CUSTOM, customDohUrl = "https://dns.example/dns-query")) }
+        bootstrap(previous)
+        val doc = document(previous).put("version", 9)
+        val item = doc.getJSONArray("profiles").getJSONObject(0)
+        for (key in listOf("name", "color", "countryCode", "dns", "routing", "android")) item.remove(key)
+        val proxy = item.getJSONObject("proxy")
+        for (key in listOf("username", "password", "privateKey")) {
+            proxy.remove(key)
+            proxy.getJSONObject("jump").remove(key)
+        }
+        proxy.getJSONObject("jump").remove("sameAuthentication")
+        val expected = previous.copy(config = previous.config.copy(username = "", password = "", privateKey = "",
+            jumpUsername = "", jumpPassword = "", jumpPrivateKey = ""))
+        for (manual in listOf(true, false)) {
+            store.saveProfile(previous)
+            if (manual) store.importConfiguration(ConfigTransfer.importJson(doc.toString()))
+            else apply(parseSubscriptionSnapshot(doc.toString(), emptyList()))
+            assertEquals(expected, store.profile("one"))
+        }
+        item.put("routing", JSONObject().put("allowIpv6", false))
+        item.put("android", JSONObject().put("routing", JSONObject().put("selectedPackages", JSONArray())))
+        item.put("name", "")
+        apply(parseSubscriptionSnapshot(doc.toString(), emptyList()))
+        val cleared = store.profile("one")!!
+        assertFalse(cleared.config.allowIpv6)
+        assertTrue(cleared.config.selectedPackages.isEmpty())
+        assertEquals("", cleared.name)
+        assertEquals(previous.config.dnsProvider, cleared.config.dnsProvider)
+        item.put("id", "new")
+        doc.remove("activeProfileId")
+        store.importConfiguration(ConfigTransfer.importJson(doc.toString()))
+        val added = store.profile("new")!!
+        assertEquals(DnsProvider.CLOUDFLARE, added.config.dnsProvider)
+        assertTrue(added.config.sameJumpAuthentication)
+        assertEquals("", added.config.privateKey)
     }
 
     @Test fun failoverTriesInOrderRestartsAtPrimaryAndManualRefreshWorksWhilePaused() = runBlocking {
@@ -365,6 +447,30 @@ class ConfigSubscriptionIntegrationTest {
         calls.clear()
         assertFalse(ConfigSubscriptions.refreshNow(context, false, { _, url -> calls += url; error("must not download") }, { false }))
         assertTrue(calls.isEmpty())
+    }
+
+    @Test fun socks5WireLimitRejectsWholeImportAndRefreshCanUseBackup() = runBlocking {
+        val original = profile("one")
+        bootstrap(original)
+        val before = store.profiles()
+        val max = "я".repeat(127) + "a"
+        val valid = original.copy(config = original.config.copy(username = max, password = max))
+        val invalid = valid.copy(config = valid.config.copy(password = "я".repeat(128)))
+        val bad = document(profile("new"), invalid).toString()
+        assertThrows(UiException::class.java) { store.importConfiguration(ConfigTransfer.importJson(bad)) }
+        assertEquals(before, store.profiles())
+        val badUser = valid.copy(config = valid.config.copy(username = max + "a"))
+        assertFalse(ConfigSubscriptions.refreshNow(context, true, { _, url ->
+            if (url == settings.url) bad else document(badUser).toString()
+        }, { false }))
+        assertEquals(before, store.profiles())
+        assertTrue(store.subscriptionState()!!.failed)
+        assertTrue(ConfigSubscriptions.refreshNow(context, true, { _, url ->
+            if (url == settings.url) bad else document(valid).toString()
+        }, { false }))
+        assertEquals(1, store.subscriptionState()!!.sourceIndex)
+        assertEquals(max, store.profile("one")!!.config.password)
+        assertNull(store.profile("new"))
     }
 
     @Test fun allSourceFailuresKeepSnapshotAndRecordSafeStatus() = runBlocking {

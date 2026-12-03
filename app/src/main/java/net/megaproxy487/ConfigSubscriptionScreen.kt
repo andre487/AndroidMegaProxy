@@ -1,5 +1,6 @@
 package net.megaproxy487
 
+import net.megaproxy487.model.TlsProfile
 import android.app.Activity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -90,7 +91,8 @@ internal fun ConfigSubscriptionScreen(activity: Activity, onBack: () -> Unit, dr
                     Text(stringResource(R.string.subscription_source, state!!.sourceIndex + 1))
                 }
                 if (state!!.failed) Text(stringResource(R.string.subscription_failed), color = MaterialTheme.colorScheme.error)
-                if (state!!.warnings) Text(stringResource(R.string.subscription_warnings))
+                if (state!!.ignoredProfilesOrFields) Text(stringResource(R.string.subscription_warnings))
+                if (state!!.tlsPresetReset) Text(stringResource(R.string.config_import_tls_reset, stringResource(TlsProfile.currentDefault.titleRes)))
                 if (pendingReconnect) Text(stringResource(R.string.subscription_reconnect))
                 Button(onClick = { ConfigSubscriptions.refresh(activity) }, enabled = !busy) {
                     Text(stringResource(R.string.subscription_refresh))

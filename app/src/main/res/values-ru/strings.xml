@@ -52,10 +52,11 @@
     <string name="import_action">Импорт</string>
     <string name="export_action">Экспорт</string>
     <string name="config_import_summary">Добавлено: %1$d, обновлено: %2$d, без изменений: %3$d.</string>
-    <string name="config_import_skipped">Пропущено некорректных профилей: %1$d.</string>
+    <string name="config_import_skipped">Пропущено профилей с ошибками или неподдерживаемым типом: %1$d.</string>
     <string name="config_import_missing_passwords">Профилей без пароля: %1$d.</string>
     <string name="config_import_always_on_reconnect">Переподключите VPN, чтобы применить импортированный профиль постоянного VPN.</string>
     <string name="config_import_browser_fields">Конфигурация содержит настройки для браузеров. На Android они игнорируются.</string>
+    <string name="config_import_tls_reset">Запрошенный TLS-отпечаток недоступен. Используется отпечаток по умолчанию (%1$s).</string>
     <string name="config_import_unknown_fields">Конфигурация содержит поля, неизвестные спецификации MegaProxy. Они игнорируются.</string>
     <string name="config_import_removed">Удалено профилей: %1$d.</string>
     <string name="remove_missing_profiles_title">Удалить профили, отсутствующие в конфигурации?</string>
@@ -78,7 +79,7 @@
     <string name="export_json_description">JSON · профили и настройки</string>
     <string name="export_proxy_list_description">ProxyList.txt · список прокси</string>
     <string name="include_passwords">Включить пароли</string>
-    <string name="passwords_omitted_message">Пароли не включены; сохранённые сохранятся только для прежнего сервера и логина. В JSON останутся токены из URL.</string>
+    <string name="passwords_omitted_message">При импорте этого файла сохранённые пароли профилей с теми же ID будут удалены. Токены из URL останутся в JSON.</string>
     <string name="include_private_keys">Включить закрытые ключи SSH</string>
     <string name="private_keys_plaintext_warning">Закрытые ключи будут экспортированы в открытом виде.</string>
     <string name="export_secrets_title">Экспортировать секреты в открытом виде?</string>
@@ -97,7 +98,7 @@
     <string name="configuration_import_failed">Не удалось импортировать конфигурацию: %1$s</string>
     <string name="unknown_error">Неизвестная ошибка</string>
     <string name="import_options_title">Проверка импортируемых параметров</string>
-    <string name="import_options_message">Названия, серверы, логины и переданные учётные данные обновятся автоматически. Выберите остальные настройки для замены.</string>
+    <string name="import_options_message">Названия и серверы обновятся автоматически. Если в файле нет логина, пароля или приватного SSH-ключа, сохранённое значение удалится. Выберите остальные настройки для замены.</string>
     <string name="import_global_options">Применить импортированные глобальные настройки</string>
     <string name="import_option_connection">параметры подключения</string>
     <string name="import_option_security">проверка TLS и SSH</string>

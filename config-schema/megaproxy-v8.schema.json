@@ -113,7 +113,21 @@
           "pattern": "^([A-Z]{2})?$"
         },
         "proxy": {
-          "$ref": "#/$defs/proxy"
+          "anyOf": [
+            { "$ref": "#/$defs/proxy" },
+            {
+              "type": "object",
+              "required": ["type"],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "pattern": "\\S",
+                  "not": { "$ref": "#/$defs/proxy/properties/type" }
+                }
+              },
+              "description": "An unrecognized transport is opaque. Skip this profile with a warning."
+            }
+          ]
         },
         "tls": {
           "$ref": "#/$defs/tls"

@@ -92,19 +92,20 @@ data class ConfigSubscriptionState(
     val lastSuccess: Long = 0,
     val sourceIndex: Int = -1,
     val failed: Boolean = false,
-    val warnings: Boolean = false,
+    val ignoredProfilesOrFields: Boolean = false,
+    val tlsPresetReset: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject().put("settings", settings.toJson())
         .put("ownedIds", JSONArray(ownedIds.sorted())).put("generation", generation)
         .put("lastAttempt", lastAttempt).put("lastSuccess", lastSuccess).put("sourceIndex", sourceIndex)
-        .put("failed", failed).put("warnings", warnings)
+        .put("failed", failed).put("warnings", ignoredProfilesOrFields).put("tlsPresetReset", tlsPresetReset)
 
     companion object {
         fun fromJson(value: JSONObject): ConfigSubscriptionState = ConfigSubscriptionState(
             ConfigSubscription.fromJson(value.getJSONObject("settings")),
             value.getJSONArray("ownedIds").let { array -> List(array.length()) { array.getString(it) }.toSet() },
             value.getString("generation"), value.getLong("lastAttempt"), value.getLong("lastSuccess"),
-            value.getInt("sourceIndex"), value.getBoolean("failed"), value.getBoolean("warnings"),
+            value.getInt("sourceIndex"), value.getBoolean("failed"), value.getBoolean("warnings"), value.optBoolean("tlsPresetReset", false),
         )
     }
 }
@@ -125,38 +126,26 @@ private fun sameProxyAccount(incoming: ProxyConfig, current: ProxyConfig, jump: 
             current.sameJumpAuthentication && host(incoming.jumpHost) == host(current.jumpHost) && incoming.jumpPort == current.jumpPort)
 }
 
-internal fun retainProfileSecrets(
-    source: net.megaproxy487.model.ProxyProfile,
-    current: net.megaproxy487.model.ProxyProfile?,
-    presence: ProfileSecretPresence,
-    knockHostPresent: Boolean = true,
-): net.megaproxy487.model.ProxyProfile {
+/** Only local approvals and the passphrase for an explicitly supplied, unchanged key can survive import. */
+internal fun retainLocalProfileState(source: net.megaproxy487.model.ProxyProfile,
+    current: net.megaproxy487.model.ProxyProfile?): net.megaproxy487.model.ProxyProfile {
     if (current == null) return source
-    val sameDns = source.config.dnsProvider == current.config.dnsProvider &&
-        (source.config.dnsProvider != net.megaproxy487.model.DnsProvider.CUSTOM ||
-            source.config.customDohUrl.trim() == current.config.customDohUrl.trim())
-    val sameAccount = sameProxyAccount(source.config, current.config, jump = false)
-    val sameJumpAccount = sameProxyAccount(source.config, current.config, jump = true)
-    val keepPrivateKeyPassphrase = sameAccount && (!presence.privateKey || source.config.privateKey == current.config.privateKey && "privateKey" !in current.config.unreadableSecrets)
-    val keepJumpPrivateKeyPassphrase = sameJumpAccount && (!presence.jumpPrivateKey || source.config.jumpPrivateKey == current.config.jumpPrivateKey && "jumpPrivateKey" !in current.config.unreadableSecrets)
-    return source.copy(config = source.config.copy(
-        authProbeHost = if (knockHostPresent || !sameAccount) source.config.authProbeHost else current.config.authProbeHost,
-        allowInsecureDns = sameDns && current.config.allowInsecureDns,
-        allowInvalidDohCertificate = sameDns && current.config.allowInvalidDohCertificate,
-        password = if (presence.password) source.config.password else current.config.password.takeIf { sameAccount }.orEmpty(),
-        privateKeyPassphrase = if (keepPrivateKeyPassphrase) current.config.privateKeyPassphrase else KeyPassphrase(),
-        privateKey = if (presence.privateKey) source.config.privateKey else current.config.privateKey.takeIf { sameAccount }.orEmpty(),
-        jumpPassword = if (presence.jumpPassword) source.config.jumpPassword else current.config.jumpPassword.takeIf { sameJumpAccount }.orEmpty(),
-        jumpPrivateKeyPassphrase = if (keepJumpPrivateKeyPassphrase) current.config.jumpPrivateKeyPassphrase else KeyPassphrase(),
-        jumpPrivateKey = if (presence.jumpPrivateKey) source.config.jumpPrivateKey else current.config.jumpPrivateKey.takeIf { sameJumpAccount }.orEmpty(),
-        unreadableSecrets = current.config.unreadableSecrets.filterKeys { name -> when (name) {
-            "password" -> !presence.password
-            "privateKeyPassphrase" -> keepPrivateKeyPassphrase
-            "privateKey" -> !presence.privateKey
-            "jumpPassword" -> !presence.jumpPassword
-            "jumpPrivateKeyPassphrase" -> keepJumpPrivateKeyPassphrase
-            "jumpPrivateKey" -> !presence.jumpPrivateKey
-            else -> false
-        } },
+    val incoming = source.config
+    val old = current.config
+    val sameDns = incoming.dnsProvider == old.dnsProvider &&
+        (incoming.dnsProvider != net.megaproxy487.model.DnsProvider.CUSTOM ||
+            incoming.customDohUrl.trim() == old.customDohUrl.trim())
+    val keepPhrase = incoming.privateKey.isNotEmpty() && incoming.privateKey == old.privateKey &&
+        sameProxyAccount(incoming, old, jump = false)
+    val keepJumpPhrase = incoming.jumpPrivateKey.isNotEmpty() && incoming.jumpPrivateKey == old.jumpPrivateKey &&
+        sameProxyAccount(incoming, old, jump = true)
+    return source.copy(config = incoming.copy(
+        allowInsecureDns = sameDns && old.allowInsecureDns,
+        allowInvalidDohCertificate = sameDns && old.allowInvalidDohCertificate,
+        privateKeyPassphrase = if (keepPhrase) old.privateKeyPassphrase else KeyPassphrase(),
+        jumpPrivateKeyPassphrase = if (keepJumpPhrase) old.jumpPrivateKeyPassphrase else KeyPassphrase(),
+        unreadableSecrets = old.unreadableSecrets.filterKeys {
+            (it == "privateKeyPassphrase" && keepPhrase) || (it == "jumpPrivateKeyPassphrase" && keepJumpPhrase)
+        },
     ))
 }

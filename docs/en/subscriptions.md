@@ -36,7 +36,10 @@ You can also bootstrap by importing a complete configuration with this fragment:
 Imported profiles become owned by this subscription. A subscription configured in
 Settings initially owns no local profiles. A successful update replaces its owned
 profiles and removes those missing from the snapshot, preserving separately added
-profiles. A conflicting ID belonging to a local profile rejects that source.
+profiles. New IDs create profiles managed by the subscription.
+If any incoming ID belongs to a separately managed profile, the entire snapshot is rejected and
+Android tries the next source. This also applies to **Update now**. To transfer a local profile
+to the subscription, manually import a configuration containing both the profile and the subscription.
 Surviving selections remain; removed selections use the downloaded
 `activeProfileId`, then the first downloaded profile. Bootstrap never starts VPN.
 
@@ -44,11 +47,11 @@ Supported bodies match manual import: MegaProxy JSON, FoxyProxy JSON, ProxyList
 and SuperProxy text. JSON uses stable IDs; other formats reuse uniquely matching
 owned names, then unique type/host/port. Ambiguous matches get new IDs. Canonical
 snapshots change only explicitly supplied global settings; omitted fields retain
-their local values. Other formats preserve settings they do not represent. Omitted profile secrets retain local credentials only when the protocol, normalized host, port
-and username are unchanged; explicit empty fields clear them. For shared Jump authentication,
-both endpoints must remain unchanged; separate Jump credentials follow their own endpoint/account. An invalid, empty or oversized
+their local values. Other formats preserve settings they do not represent. The [profile import guide](profiles-and-routing.md) explains which fields to include in every snapshot. An invalid, empty or oversized
 snapshot keeps the last working configuration. See the
 [delivery protocol](https://github.com/andre487/MegaProxyConfig/blob/main/docs/subscription-protocol.md).
+
+Before saving, Android checks the resulting SOCKS5 username and password. Each may contain at most 255 UTF-8 bytes. An oversized value rejects the whole source and the refresh tries the next URL. If all sources fail, the last working configuration stays in place. SOCKS5 profiles can be imported without credentials.
 
 Downloads follow Android routing for MegaProxy. Excluding MegaProxy from per-app
 VPN routing makes them use its ordinary network; a disconnected VPN is not enabled
@@ -86,7 +89,6 @@ The complete local profile store is limited to 1,000 profiles, 4,194,304 charact
 and 8 MiB of encoded JSON. Imports, edits and subscription refreshes exceeding these limits
 fail without replacing the previous configuration.
 
-The optional authentication-check host follows the same endpoint/account boundary:
-an omitted `proxy.knockHost` (and absent legacy `browser.knockHost`) retains the
-local value only for the same account. An explicit empty shared field clears it.
+An existing HTTPS profile keeps its authentication-check host when both `proxy.knockHost`
+and legacy `browser.knockHost` are omitted. An explicit empty shared field clears it.
 Changing only this diagnostic host does not require a VPN reconnect.

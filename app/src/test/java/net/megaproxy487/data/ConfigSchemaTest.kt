@@ -98,7 +98,7 @@ class ConfigSchemaTest {
             { it.put("version", ConfigTransfer.SCHEMA_VERSION + 1) },
             { it.getJSONArray("profiles").getJSONObject(0).remove("id") },
             { it.getJSONArray("profiles").getJSONObject(0).getJSONObject("proxy").put("port", 65536) },
-            { it.getJSONArray("profiles").getJSONObject(0).getJSONObject("proxy").put("type", "HTTP") },
+            { it.getJSONArray("profiles").getJSONObject(0).getJSONObject("proxy").put("type", " ") },
             { it.getJSONArray("profiles").getJSONObject(0).getJSONObject("proxy").put("type", "SSH_JUMP").remove("jump") },
         )) {
             assertTrue(ConfigSchemas.rejects(JSONObject(valid).also(change).toString()))

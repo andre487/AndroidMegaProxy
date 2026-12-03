@@ -267,11 +267,16 @@ class ConfigStore(context: Context) {
                         host = source.config.host,
                         port = source.config.port,
                         username = source.config.username,
-                        password = source.config.password.ifEmpty { current.config.password },
+                        password = source.config.password,
+                        privateKey = source.config.privateKey,
+                        jumpUsername = source.config.jumpUsername,
+                        jumpPassword = source.config.jumpPassword,
+                        jumpPrivateKey = source.config.jumpPrivateKey,
                     ),
                 )
-                allocated[matchIndex] = updated
-                if (updated != current) changed += updated
+                val resolved = retainLocalProfileState(updated, current)
+                allocated[matchIndex] = resolved
+                if (resolved != current) changed += resolved
             } else {
                 val profile = ProxyProfile(
                     id = UUID.randomUUID().toString(),
@@ -287,6 +292,7 @@ class ConfigStore(context: Context) {
                 changed += profile
             }
         }
+        validateImportedProfiles(changed)
         if (allocated != existing) writeProfiles(allocated)
         return@synchronized changed
     }
@@ -304,9 +310,9 @@ class ConfigStore(context: Context) {
         val unchanged = mutableListOf<ProxyProfile>()
         val merged = configuration.profiles.map { source ->
             val current = existingById[source.id]
-            val selected = if (current == null) source else resolveProfile(current, source)
-            val resolved = retainProfileSecrets(selected, current, configuration.secretPresence[source.id] ?: ProfileSecretPresence(),
-                knockHostPresent = configuration.knockHostPresent?.contains(source.id) != false)
+            val options = configuration.mergeProfileOptions(source, current)
+            val selected = if (current == null) options else resolveProfile(current, options)
+            val resolved = retainLocalProfileState(selected, current)
             when {
                 current == null -> added += resolved
                 current == resolved -> unchanged += resolved
@@ -316,6 +322,7 @@ class ConfigStore(context: Context) {
         }
         val missing = existing.filter { it.id !in importedById }
         requireUi(merged.isNotEmpty()) { UiException(R.string.error_config_no_usable) }
+        validateImportedProfiles(merged)
         val allProfiles = mergeResolvedProfiles(existing, merged, added)
         val editor = prefs.edit().putString(PROFILES, encodeProfiles(allProfiles))
         if (configuration.diagnosticLogLimitPresent) editor.putInt(DIAGNOSTIC_LOG_LIMIT_MB, configuration.diagnosticLogLimitMb)
@@ -396,9 +403,11 @@ class ConfigStore(context: Context) {
             UiException(R.string.subscription_id_collision)
         }
         val byId = existing.associateBy(ProxyProfile::id)
-        val incoming = configuration.profiles.map { source -> retainProfileSecrets(source, byId[source.id],
-            configuration.secretPresence[source.id] ?: ProfileSecretPresence(),
-                knockHostPresent = configuration.knockHostPresent?.contains(source.id) != false) }
+        val incoming = configuration.profiles.map { source ->
+            val current = byId[source.id]
+            retainLocalProfileState(configuration.mergeProfileOptions(source, current), current)
+        }
+        validateImportedProfiles(incoming)
         val merged = local + incoming
         val ids = merged.map(ProxyProfile::id).toSet()
         requireUi(ids.size == merged.size) { UiException(R.string.error_config_duplicate_ids) }
@@ -427,7 +436,8 @@ class ConfigStore(context: Context) {
         }
         putSubscription(editor, state.copy(settings = nextSettings, ownedIds = incoming.map(ProxyProfile::id).toSet(),
             lastAttempt = now, lastSuccess = now, sourceIndex = sourceIndex, failed = false,
-            warnings = configuration.skippedProfiles > 0 || configuration.notice.browserFields || configuration.notice.unknownFields))
+            ignoredProfilesOrFields = configuration.skippedProfiles > 0 || configuration.notice.browserFields || configuration.notice.unknownFields,
+            tlsPresetReset = configuration.notice.tlsPresetReset))
         commitTransaction(editor)
         updateSessionPhrases(merged)
         (state.ownedIds - ids).forEach { ConfigWrites.discard("profile:$it") }
@@ -660,6 +670,10 @@ class ConfigStore(context: Context) {
             keep("privateKeyPassphrase", config.privateKey, config.privateKeyPassphrase)
             keep("jumpPrivateKeyPassphrase", config.jumpPrivateKey, config.jumpPrivateKeyPassphrase)
         }
+    }
+
+    private fun validateImportedProfiles(profiles: List<ProxyProfile>) {
+        requireUi(profiles.all { it.config.fitsSocks5CredentialLimits() }) { UiException(R.string.validation_socks5_auth) }
     }
 
     private fun writeProfiles(profiles: List<ProxyProfile>) {

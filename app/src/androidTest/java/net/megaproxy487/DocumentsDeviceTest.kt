@@ -98,7 +98,7 @@ class DocumentsDeviceTest : DeviceTestBase() {
             await("Import did not restore the exported profile") { store.activeProfile().name == "Device fixture" }
             saved()
             assertEquals(configuration.profiles.single().id, store.activeProfileId())
-            assertTrue("Omitted password must preserve the local secret", store.activeProfile().config.password == argument("proxyPassword"))
+            assertEquals("", store.activeProfile().config.password)
         } finally {
             device.executeShellCommand("rm -f /sdcard/Download/$filename")
         }
