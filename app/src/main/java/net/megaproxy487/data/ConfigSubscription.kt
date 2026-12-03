@@ -92,19 +92,20 @@ data class ConfigSubscriptionState(
     val lastSuccess: Long = 0,
     val sourceIndex: Int = -1,
     val failed: Boolean = false,
-    val warnings: Boolean = false,
+    val ignoredProfilesOrFields: Boolean = false,
+    val tlsPresetReset: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject().put("settings", settings.toJson())
         .put("ownedIds", JSONArray(ownedIds.sorted())).put("generation", generation)
         .put("lastAttempt", lastAttempt).put("lastSuccess", lastSuccess).put("sourceIndex", sourceIndex)
-        .put("failed", failed).put("warnings", warnings)
+        .put("failed", failed).put("warnings", ignoredProfilesOrFields).put("tlsPresetReset", tlsPresetReset)
 
     companion object {
         fun fromJson(value: JSONObject): ConfigSubscriptionState = ConfigSubscriptionState(
             ConfigSubscription.fromJson(value.getJSONObject("settings")),
             value.getJSONArray("ownedIds").let { array -> List(array.length()) { array.getString(it) }.toSet() },
             value.getString("generation"), value.getLong("lastAttempt"), value.getLong("lastSuccess"),
-            value.getInt("sourceIndex"), value.getBoolean("failed"), value.getBoolean("warnings"),
+            value.getInt("sourceIndex"), value.getBoolean("failed"), value.getBoolean("warnings"), value.optBoolean("tlsPresetReset", false),
         )
     }
 }

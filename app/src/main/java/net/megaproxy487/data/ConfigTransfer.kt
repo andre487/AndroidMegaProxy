@@ -168,6 +168,9 @@ object ConfigTransfer {
         } else decodedProfiles
         val android = root.androidSection()
         val tls = effectiveGroup(root, android, "tls", androidTlsFields)
+        val fingerprint = tls.optString("fingerprint")
+        val tlsPreset = if (fingerprint == "default") TlsProfile.DEFAULT else
+            TlsProfile.entries.firstOrNull { it.name == fingerprint && it.available }
         val ssh = effectiveGroup(root, android, "ssh", androidSshFields)
         val routing = effectiveGroup(root, android, "routing", androidRoutingFields)
         val failover = root.optJSONObject("failover") ?: JSONObject()
@@ -176,7 +179,7 @@ object ConfigTransfer {
         return PortableConfiguration(
             globalSettingFields = globalFields + if (version in 2..3) setOf("ssh.fingerprint") else emptySet(),
             diagnosticLogLimitPresent = root.has("diagnosticLogLimitMb"),
-            notice = ConfigImportNotices.inspect(root),
+            notice = ConfigImportNotices.inspect(root).copy(tlsPresetReset = version >= 2 && tls.has("fingerprint") && tlsPreset == null),
             subscriptionPresent = acceptSubscription && root.has("subscription"),
             subscription = if (!acceptSubscription || !root.has("subscription") || root.isNull("subscription")) null
                 else operationResult { ConfigSubscription.fromJson(root.getJSONObject("subscription")) }
@@ -186,7 +189,7 @@ object ConfigTransfer {
             alwaysOnProfileId = (android?.takeIf { it.has("alwaysOnProfileId") } ?: root).optString("alwaysOnProfileId").ifBlank { null },
             diagnosticLogLimitMb = root.optInt("diagnosticLogLimitMb", 3).coerceIn(1, 100),
             globalConnectionSettings = if (version >= 2 && (globalFields.isNotEmpty() || version < 4)) {
-                decodeGlobalSettings(tls, ssh, routing, failover).let { global ->
+                decodeGlobalSettings(tlsPreset ?: TlsProfile.DEFAULT, tls, ssh, routing, failover).let { global ->
                     if (version < 4) global.copy(sshProfile = profiles.first().config.sshProfile) else global
                 }
             } else null,
@@ -223,9 +226,7 @@ object ConfigTransfer {
         return result
     }
 
-    private fun decodeGlobalSettings(tls: JSONObject, ssh: JSONObject, routing: JSONObject, failover: JSONObject): GlobalConnectionSettings {
-        val fingerprint = tls.optString("fingerprint")
-        val parsedTls = if (fingerprint == "default") TlsProfile.DEFAULT else enumValue(fingerprint, TlsProfile.DEFAULT)
+    private fun decodeGlobalSettings(tlsPreset: TlsProfile, tls: JSONObject, ssh: JSONObject, routing: JSONObject, failover: JSONObject): GlobalConnectionSettings {
         val packages = routing.optJSONArray("selectedPackages")?.let { array ->
             requireUi(array.length() <= MAX_IMPORTED_PACKAGES) { UiException(R.string.error_config_packages) }
             (0 until array.length()).mapNotNull { index ->
@@ -234,7 +235,7 @@ object ConfigTransfer {
             }.toSet()
         }.orEmpty()
         return GlobalConnectionSettings(
-            tlsProfile = parsedTls.takeIf { it.available } ?: TlsProfile.DEFAULT,
+            tlsProfile = tlsPreset,
             sshProfile = enumValue(ssh.optString("fingerprint"), SshProfile.DEFAULT),
             sshAuthMode = enumValue(ssh.optString("authMode"), SshAuthMode.AUTO),
             sshKeepaliveSeconds = ssh.optInt("keepaliveSeconds", 30).coerceIn(0, 3600),

@@ -56,6 +56,7 @@
     <string name="config_import_missing_passwords">%1$d profile(s) have no password.</string>
     <string name="config_import_always_on_reconnect">Reconnect the VPN to apply the imported Always-on profile selection.</string>
     <string name="config_import_browser_fields">The configuration contains browser settings. They are ignored on Android.</string>
+    <string name="config_import_tls_reset">The requested TLS fingerprint is unavailable. Using the default (%1$s).</string>
     <string name="config_import_unknown_fields">The configuration contains fields unknown to the MegaProxy specification. They are ignored.</string>
     <string name="config_import_removed">Removed %1$d profile(s).</string>
     <string name="remove_missing_profiles_title">Remove profiles missing from the configuration?</string>

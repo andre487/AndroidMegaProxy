@@ -55,6 +55,30 @@ class ConfigSubscriptionIntegrationTest {
     private fun apply(value: PortableConfiguration, running: Boolean = false) = store.applySubscriptionSnapshot(
         store.subscriptionState()!!.generation, value, 0, 1000, running)
 
+    @Test fun effectiveTlsPresetResetIsReportedOnImportAndPersistedUntilNextSuccessfulRefresh() {
+        bootstrap(profile("one"))
+        val root = document(profile("one")).put("version", 9)
+        val legacy = JSONObject().put("fingerprint", "EDGE_ANDROID")
+        val androidTls = JSONObject()
+        root.put("tls", legacy).put("android", JSONObject().put("version", 1).put("tls", androidTls))
+        for (preset in listOf(null, "default", "DEFAULT", "CHROME_ANDROID", "SAMSUNG_INTERNET")) {
+            androidTls.put("fingerprint", preset)
+            val reset = preset == null || preset == "SAMSUNG_INTERNET"
+            val imported = ConfigTransfer.importJson(root.toString())
+            assertEquals(reset, imported.notice.tlsPresetReset)
+            val expected = if (preset == "CHROME_ANDROID") TlsProfile.CHROME_ANDROID else TlsProfile.DEFAULT
+            assertEquals(expected, imported.globalConnectionSettings!!.tlsProfile)
+            apply(parseSubscriptionSnapshot(root.toString(), emptyList()))
+            assertEquals(reset, store.subscriptionState()!!.tlsPresetReset)
+        }
+        root.remove("tls")
+        androidTls.remove("fingerprint")
+        val omitted = parseSubscriptionSnapshot(root.toString(), emptyList())
+        assertFalse(omitted.notice.tlsPresetReset)
+        apply(omitted)
+        assertFalse(store.subscriptionState()!!.tlsPresetReset)
+    }
+
     @Test fun snapshotsValidateBothPortableVersionsAndRejectFutureVersions() {
         val json = document(profile("one"))
         for (version in listOf(8, 9)) {

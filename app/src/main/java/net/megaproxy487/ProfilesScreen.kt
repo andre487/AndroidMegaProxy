@@ -1,5 +1,6 @@
 package net.megaproxy487
 
+import net.megaproxy487.model.TlsProfile
 import androidx.compose.runtime.collectAsState
 
 import android.app.Activity
@@ -343,6 +344,8 @@ internal fun ProfilesScreen(activity: Activity, onBack: () -> Unit, onEditProfil
                     .takeIf { missingPasswords > 0 },
                 activity.uiText(R.string.config_import_always_on_reconnect)
                     .takeIf { ProxyVpnService.isAlwaysOnMode && ProxyVpnService.isRunning },
+                activity.uiText(R.string.config_import_tls_reset, activity.uiText(TlsProfile.currentDefault.titleRes))
+                    .takeIf { configuration.notice.tlsPresetReset },
                 activity.uiText(R.string.config_import_browser_fields)
                     .takeIf { configuration.notice.browserFields },
                 activity.uiText(R.string.config_import_unknown_fields)

@@ -151,6 +151,8 @@ ignored browser-only or unknown fields. Android exports JSON version 9 and can i
 settings; explicit unsupported transports are rejected. ProxyList exports only standalone
 HTTPS/MASQUE/SOCKS5 endpoints; use JSON for SSH, Jump and other settings.
 
+If the requested TLS preset is unavailable, Android uses its current default. The import result or subscription refresh status shows the name of that preset.
+
 Passwords and SSH private keys are optional export choices. In Android 1.6.0, send an explicit empty value to clear a saved credential during JSON import.
 
 The agreed rules for a future update apply to manual JSON imports and subscription refreshes.

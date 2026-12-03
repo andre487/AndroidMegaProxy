@@ -261,7 +261,11 @@ enum class TlsProfile(val title: String, val available: Boolean = true) {
     RANDOMIZED("Randomized compatible"),
     SAMSUNG_INTERNET("Samsung Internet (awaiting a verified profile)", false),
     YANDEX_BROWSER("Yandex Browser (awaiting a verified profile)", false),
-    CUSTOM("Manual JA3"),
+    CUSTOM("Manual JA3");
+
+    companion object {
+        val currentDefault = FIREFOX_ANDROID
+    }
 }
 
 data class GlobalConnectionSettings(
@@ -286,7 +290,7 @@ data class GlobalConnectionSettings(
         get() = sourceValidationOverride ?: (!routeAllApps && android.os.Build.VERSION.SDK_INT >= 29)
 
     fun applyTo(config: ProxyConfig): ProxyConfig = config.copy(
-        profile = if (tlsProfile == TlsProfile.DEFAULT) TlsProfile.FIREFOX_ANDROID else tlsProfile,
+        profile = if (tlsProfile == TlsProfile.DEFAULT) TlsProfile.currentDefault else tlsProfile,
         customJa3 = if (config.type == ProxyType.MASQUE) config.customJa3 else customJa3,
         sshProfile = sshProfile,
         sshAuthMode = sshAuthMode,

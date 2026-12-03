@@ -430,7 +430,8 @@ class ConfigStore(context: Context) {
         }
         putSubscription(editor, state.copy(settings = nextSettings, ownedIds = incoming.map(ProxyProfile::id).toSet(),
             lastAttempt = now, lastSuccess = now, sourceIndex = sourceIndex, failed = false,
-            warnings = configuration.skippedProfiles > 0 || configuration.notice.browserFields || configuration.notice.unknownFields))
+            ignoredProfilesOrFields = configuration.skippedProfiles > 0 || configuration.notice.browserFields || configuration.notice.unknownFields,
+            tlsPresetReset = configuration.notice.tlsPresetReset))
         commitTransaction(editor)
         updateSessionPhrases(merged)
         (state.ownedIds - ids).forEach { ConfigWrites.discard("profile:$it") }
