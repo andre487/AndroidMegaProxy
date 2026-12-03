@@ -629,13 +629,14 @@
     <string name="update_nightly_consent">The APK comes via nightly.link. The service sees your IP address and which build you download. MegaProxy verifies the file and its signature.</string>
     <string name="update_changelog">View changelog</string>
     <string name="update_auto_install">Automatically install updates for this channel</string>
-    <string name="update_auto_install_stable">Downloads verified updates from GitHub when the VPN is disconnected.</string>
-    <string name="update_auto_install_nightly">When the VPN is disconnected, downloads and verifies builds via nightly.link. The service sees your IP address and which build you download.</string>
+    <string name="update_install_with_vpn">Allow updates while the VPN is connected</string>
+    <string name="update_install_with_vpn_notice">The VPN will disconnect during installation. After the update, MegaProxy will try to reconnect.</string>
+    <string name="update_auto_install_stable">Downloads verified updates from GitHub.</string>
+    <string name="update_auto_install_nightly">Downloads and verifies builds via nightly.link. The service sees your IP address and which build you download.</string>
     <string name="update_confirm_install">Tap to confirm installation in Android.</string>
     <string name="update_auto_install_future">Automatically install future Nightly builds</string>
     <string name="update_download_title_stable">Download stable version %1$s?</string>
     <string name="update_download_title_nightly">Download Nightly %1$s?</string>
-    <string name="update_future_when_disconnected">Future updates will install when the VPN is disconnected. Android may ask for confirmation.</string>
     <string name="update_history_github_channel">GitHub / %1$s</string>
     <string name="update_auto_install_future_stable">Automatically install future stable releases</string>
     <string name="update_auto_install_daily">This also enables daily update checks.</string>

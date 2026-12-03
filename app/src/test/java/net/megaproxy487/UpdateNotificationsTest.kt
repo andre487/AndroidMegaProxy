@@ -49,6 +49,36 @@ class UpdateNotificationsTest {
         assertTrue(UpdatePreferences(app).autoInstall(UpdateSource.GITHUB_NIGHTLY))
     }
 
+    @Config(shadows = [RecordingInstallSession::class])
+    @Test fun activeVpnInstallRequiresCurrentChannelConsentUntilSubmission() = kotlinx.coroutines.runBlocking {
+        val update = AppUpdate(UpdateSource.GITHUB_NIGHTLY, "99.0.0-n42")
+        val prefs = UpdatePreferences(app)
+        AppUpdates(app).select(update.source)
+        prefs.setAutoInstall(update.source, true)
+        prefs.detected(update.source, update)
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
+        val apk = java.io.File(app.cacheDir, "verified.apk").apply { writeBytes(byteArrayOf(1)) }
+        try {
+            VpnRuntimeState.update(VpnConnectionState.CONNECTED)
+            prefs.setInstallWithVpn(UpdateSource.GITHUB, true)
+            assertFalse(submitAutomaticUpdate(app, update) { error("Wrong channel consent") })
+            prefs.setInstallWithVpn(update.source, true)
+            VpnRuntimeState.update(VpnConnectionState.CONNECTING)
+            assertFalse(submitAutomaticUpdate(app, update) { error("VPN is connecting") })
+            VpnRuntimeState.update(VpnConnectionState.CONNECTED)
+            assertFalse(submitAutomaticUpdate(app, update) {
+                prefs.setInstallWithVpn(update.source, false)
+                apk
+            })
+            assertTrue(app.packageManager.packageInstaller.mySessions.isEmpty())
+            prefs.setInstallWithVpn(update.source, true)
+            assertTrue(submitAutomaticUpdate(app, update) { apk })
+        } finally {
+            VpnRuntimeState.update(VpnConnectionState.DISCONNECTED)
+            apk.delete()
+        }
+    }
+
     @Test fun installerConfirmationUsesSystemIntentAndKeepsNightlyChangelog() {
         val source = UpdateSource.GITHUB_NIGHTLY
         val update = AppUpdate(source, "99.0.0-n42", nightlyIndexSha = "b".repeat(40))

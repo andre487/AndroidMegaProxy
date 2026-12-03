@@ -172,7 +172,9 @@ For GitHub automatic installation, test Stable and Nightly independently with a 
 by the installed key. Selecting a channel must leave install access untouched. Toggle the option,
 deny access, then enable it again and grant access. Run the scheduled check with the VPN disconnected.
 On API 26 confirm through the notification. On API 35 verify the installed version after completion
-or system confirmation. Repeat with the VPN connected, with consent disabled, and with F-Droid
-selected. None of those checks should submit an APK.
+or system confirmation. Repeat with the VPN connected. With the default settings the check must skip
+the download. Enable **Allow updates while the VPN is connected** for the selected channel and
+verify the upgrade completes. Switch channels and verify the other channel still requires its own
+consent. With automatic installation disabled or F-Droid selected, the check must skip installation.
 
 Dismiss the install confirmation and verify that the same version can be offered again after a week. With update notifications blocked, API 26 must skip the download. On API 35, if Android requires confirmation, verify that further checks do not download the same APK until notifications are enabled.

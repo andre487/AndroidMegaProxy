@@ -628,13 +628,14 @@
     <string name="update_nightly_consent">Файл будет скачан через nightly.link. Сервис увидит ваш IP-адрес и какую сборку вы скачиваете. MegaProxy проверит файл и его подпись.</string>
     <string name="update_changelog">Что изменилось</string>
     <string name="update_auto_install">Автоматически устанавливать обновления этого канала</string>
-    <string name="update_auto_install_stable">Скачивает обновления с GitHub и проверяет их, когда VPN отключён.</string>
-    <string name="update_auto_install_nightly">Когда VPN отключён, скачивает и проверяет сборки через nightly.link. Сервис увидит ваш IP-адрес и какую сборку вы скачиваете.</string>
+    <string name="update_install_with_vpn">Разрешить обновления при подключённом VPN</string>
+    <string name="update_install_with_vpn_notice">На время установки VPN отключится. После обновления MegaProxy попробует подключиться снова.</string>
+    <string name="update_auto_install_stable">Скачивает обновления с GitHub и проверяет их.</string>
+    <string name="update_auto_install_nightly">Скачивает и проверяет сборки через nightly.link. Сервис увидит ваш IP-адрес и какую сборку вы скачиваете.</string>
     <string name="update_confirm_install">Нажмите, чтобы подтвердить установку в Android.</string>
     <string name="update_auto_install_future">Автоматически устанавливать следующие Nightly</string>
     <string name="update_download_title_stable">Скачать стабильную версию %1$s?</string>
     <string name="update_download_title_nightly">Скачать Nightly %1$s?</string>
-    <string name="update_future_when_disconnected">Следующие обновления будут устанавливаться при отключённом VPN. Android может запросить подтверждение.</string>
     <string name="update_history_github_channel">GitHub / %1$s</string>
     <string name="update_auto_install_future_stable">Автоматически устанавливать следующие стабильные версии</string>
     <string name="update_auto_install_daily">Ежедневная проверка обновлений тоже включится.</string>
