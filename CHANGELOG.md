@@ -1,0 +1,7 @@
+## Nightly changelog
+
+[Changes since 0be319f6](https://github.com/andre487/AndroidMegaProxy/compare/0be319f659f4700df46083b33987c8106e8c795d...b45257714c2646577ec9aa52d703222fef1d6143)
+
+- [PR #178](https://github.com/andre487/AndroidMegaProxy/pull/178) · [`75429c2b`](https://github.com/andre487/AndroidMegaProxy/commit/75429c2b46486624cdfa1bd1bd22fff26328d887) — Adds per-channel opt-in for automatic GitHub Stable and Nightly updates while the VPN is connected, avoiding the wait for disconnection and warning that installation interrupts the VPN before MegaProxy attempts to reconnect.
+- [PR #179](https://github.com/andre487/AndroidMegaProxy/pull/179) · [`f8e25b65`](https://github.com/andre487/AndroidMegaProxy/commit/f8e25b65fef29087ce150a62704f40830fbcb1ef) — Android build and release scripts now retry Gradle dependency downloads with exponential backoff on HTTP 429, reducing rate-limit failures without retrying test failures or other HTTP errors, with tests covering these cases.
+- [PR #180](https://github.com/andre487/AndroidMegaProxy/pull/180) · [`b4525771`](https://github.com/andre487/AndroidMegaProxy/commit/b45257714c2646577ec9aa52d703222fef1d6143) — Profile JSON imports and subscription refreshes now preserve omitted optional settings but clear omitted credentials, reject oversized SOCKS5 credentials before saving, and warn about skipped unknown transports or default TLS fallback, making partial updates predictable without retaining stale credentials.
