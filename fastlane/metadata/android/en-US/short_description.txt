@@ -1,1 +1,1 @@
-VPN with HTTPS/SSH Jump, SOCKS5, MASQUE and optional app ownership checks
+Route all or selected apps through your own proxy server

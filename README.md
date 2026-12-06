@@ -109,8 +109,10 @@ not complete browser behaviour. ProxyCheck verdicts and local VPN heuristics are
 
 Import MegaProxy JSON, ProxyList, FoxyProxy JSON or supported SuperProxy text. Android exports JSON v9 and imports versions 1–9. JSON transfers
 profiles and portable settings; ProxyList exports standalone HTTPS/MASQUE/SOCKS5 endpoints.
-Omitted secrets are kept only for unchanged servers/accounts; exported credentials and URL
-tokens are sensitive. Device-local settings, including app ownership checks, stay local.
+On the `main` branch, importing JSON or refreshing a subscription clears omitted usernames, passwords
+and SSH private keys for matching profiles, including independent jump credentials. Include the
+credentials needed to reconnect in each snapshot. Protect exported files containing credentials or URL tokens.
+Device-local settings, including app ownership checks, stay local.
 [Profiles and transfers](docs/en/profiles-and-routing.md) · [Schemas and examples](config-schema/).
 
 Trusted [configuration subscriptions](docs/en/subscriptions.md) refresh owned profiles without
