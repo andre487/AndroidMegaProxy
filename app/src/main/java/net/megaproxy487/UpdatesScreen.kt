@@ -189,6 +189,47 @@ internal class UpdatesViewModel @JvmOverloads constructor(
     }
 }
 
+@Composable
+internal fun rememberAutoInstallPermission(
+    activity: Activity, onChanged: () -> Unit, onError: () -> Unit,
+): (UpdateSource, Boolean?) -> Unit {
+    var permissionChannel by rememberSaveable { mutableStateOf<UpdateSource?>(null) }
+    var permissionWithVpn by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    fun finishEnable(channel: UpdateSource, granted: Boolean, withVpn: Boolean?) {
+        if (channel != AppUpdates(activity).source()) return
+        val prefs = UpdatePreferences(activity)
+        if (granted && withVpn != null) prefs.setInstallWithVpn(channel, withVpn)
+        prefs.setAutoInstall(channel, granted)
+        if (granted && !prefs.automatic) {
+            prefs.automatic = true
+            UpdateNotifications.schedule(activity)
+        }
+        onChanged()
+        val text = if (granted) activity.uiText(R.string.update_auto_granted, activity.uiText(channel.channelLabel))
+            else activity.uiText(R.string.update_auto_denied)
+        android.widget.Toast.makeText(activity, text, android.widget.Toast.LENGTH_LONG).show()
+    }
+    val installPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        permissionChannel?.let { finishEnable(it, activity.packageManager.canRequestPackageInstalls(), permissionWithVpn) }
+        permissionChannel = null
+    }
+    return { channel, withVpn ->
+        if (activity.packageManager.canRequestPackageInstalls()) {
+            finishEnable(channel, true, withVpn)
+        } else {
+            permissionWithVpn = withVpn
+            permissionChannel = channel
+            try {
+                installPermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${activity.packageName}")))
+            } catch (_: Exception) {
+                permissionChannel = null
+                onError()
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: UpdatesViewModel = viewModel(), checkRequest: Int = 0) {
@@ -208,37 +249,7 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
         model.checkFromNotification(checkRequest)
     }
     var consent by rememberSaveable { mutableStateOf(false) }
-    var permissionChannel by rememberSaveable { mutableStateOf<UpdateSource?>(null) }
-    var permissionWithVpn by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    fun finishEnable(channel: UpdateSource, granted: Boolean, withVpn: Boolean?) {
-        if (channel != model.source) return
-        if (granted && withVpn != null) model.changeInstallWithVpn(withVpn)
-        model.setAutoInstall(channel, granted)
-        val text = if (granted) activity.uiText(R.string.update_auto_granted, activity.uiText(channel.channelLabel))
-            else activity.uiText(R.string.update_auto_denied)
-        android.widget.Toast.makeText(activity, text, android.widget.Toast.LENGTH_LONG).show()
-    }
-    val installPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        permissionChannel?.let { finishEnable(it, activity.packageManager.canRequestPackageInstalls(), permissionWithVpn) }
-        permissionChannel = null
-    }
-    fun changeAutoInstall(channel: UpdateSource, enabled: Boolean, withVpn: Boolean? = null) {
-        if (!enabled) {
-            model.setAutoInstall(channel, false)
-        } else if (activity.packageManager.canRequestPackageInstalls()) {
-            finishEnable(channel, true, withVpn)
-        } else {
-            permissionWithVpn = withVpn
-            permissionChannel = channel
-            try {
-                installPermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${activity.packageName}")))
-            } catch (_: Exception) {
-                permissionChannel = null
-                model.reportOpenError()
-            }
-        }
-    }
+    val enableAutoInstall = rememberAutoInstallPermission(activity, model::refresh, model::reportOpenError)
     SettingsScaffold(onBack, stringResource(R.string.updates)) {
         Text(stringResource(R.string.update_installed, BuildConfig.VERSION_NAME))
         Text(stringResource(R.string.update_manual_description))
@@ -317,7 +328,7 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
             Switch(checked = model.autoInstall, enabled = model.automatic && !model.busy,
                 modifier = Modifier.semantics { contentDescription = autoLabel },
                 onCheckedChange = { enabled ->
-                    changeAutoInstall(channel, enabled)
+                    if (enabled) enableAutoInstall(channel, null) else model.setAutoInstall(channel, false)
                 })
             if (model.autoInstall) {
                 val vpnLabel = stringResource(R.string.update_install_with_vpn)
@@ -356,6 +367,16 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
                     } else {
                         Text(stringResource(R.string.update_ready))
                         Text(stringResource(R.string.update_install_permission))
+                        var enableForFuture by rememberSaveable(update.source, update.version) { mutableStateOf(false) }
+                        val offerAutoInstall = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !(model.automatic && model.autoInstall)
+                        if (offerAutoInstall) {
+                            FutureInstallCheckbox(update.source, enableForFuture) { enableForFuture = it }
+                            if (enableForFuture) {
+                                Text(stringResource(if (update.source == UpdateSource.GITHUB_NIGHTLY)
+                                    R.string.update_auto_install_nightly else R.string.update_auto_install_stable))
+                                if (!model.automatic) Text(stringResource(R.string.update_auto_install_daily))
+                            }
+                        }
                         Button(onClick = {
                             try {
                                 if (!activity.packageManager.canRequestPackageInstalls()) {
@@ -368,6 +389,7 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
                                     activity.startActivity(Intent(Intent.ACTION_VIEW)
                                         .setDataAndType(uri, "application/vnd.android.package-archive")
                                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                                    if (offerAutoInstall && enableForFuture) enableAutoInstall(update.source, null)
                                 }
                             } catch (_: Exception) { model.reportOpenError() }
                         }, enabled = !model.busy) { Text(stringResource(R.string.update_install)) }
@@ -387,11 +409,7 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(if (model.source == UpdateSource.GITHUB_NIGHTLY) R.string.update_nightly_consent else R.string.update_github_consent))
                 if (offerAutoInstall) {
-                    Row(Modifier.fillMaxWidth().toggleable(enableForFuture, role = Role.Checkbox) { enableForFuture = it },
-                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(enableForFuture, null)
-                        Text(stringResource(if (candidate.source == UpdateSource.GITHUB_NIGHTLY) R.string.update_auto_install_future else R.string.update_auto_install_future_stable))
-                    }
+                    FutureInstallCheckbox(candidate.source, enableForFuture) { enableForFuture = it }
                     if (enableForFuture && !model.automatic) Text(stringResource(R.string.update_auto_install_daily))
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (!offerAutoInstall || enableForFuture)) {
@@ -406,12 +424,21 @@ internal fun UpdatesScreen(activity: Activity, onBack: () -> Unit, model: Update
             confirmButton = { TextButton(onClick = {
                 consent = false
                 model.download()
-                if (offerAutoInstall && enableForFuture) changeAutoInstall(candidate.source, true, withVpn)
+                if (offerAutoInstall && enableForFuture) enableAutoInstall(candidate.source, withVpn)
                 else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !offerAutoInstall) model.changeInstallWithVpn(withVpn)
             }) {
                 Text(stringResource(R.string.update_download))
             } },
             dismissButton = { TextButton(onClick = { consent = false }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+@Composable
+internal fun FutureInstallCheckbox(source: UpdateSource, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked, null)
+        Text(stringResource(if (source == UpdateSource.GITHUB_NIGHTLY) R.string.update_auto_install_future else R.string.update_auto_install_future_stable))
     }
 }

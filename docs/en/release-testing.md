@@ -177,4 +177,5 @@ the download. Enable **Allow updates while the VPN is connected** for the select
 verify the upgrade completes. Switch channels and verify the other channel still requires its own
 consent. With automatic installation disabled or F-Droid selected, the check must skip installation.
 
+After a successful automatic installation, verify the notification names the installed version and the confirmation prompt is gone.
 Dismiss the install confirmation and verify that the same version can be offered again after a week. With update notifications blocked, API 26 must skip the download. On API 35, if Android requires confirmation, verify that further checks do not download the same APK until notifications are enabled.

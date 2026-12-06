@@ -20,6 +20,9 @@ class PackageReplacedReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         CoroutineScope(SupervisorJob() + ConfigIoDispatcher).launch {
             try {
+                runBackgroundSetup("installed_notification") {
+                    UpdatePreferences(app).onPackageReplaced(BuildConfig.VERSION_NAME)
+                }
                 if (!ConfigStore(app).isConnectionDesired()) {
                     DiagnosticLog.add("event=package_replaced reconnect=skipped reason=connection_not_desired")
                     return@launch

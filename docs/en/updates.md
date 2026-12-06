@@ -64,6 +64,8 @@ check at least seven days after the previous notification can remind you again. 
 can notify sooner. Reminder and skip state survive process/device restarts; they are cleared with
 app data. A disabled notification permission/channel prevents reminders but does not disable checks.
 
+On Android 12 and later, the in-app GitHub update dialog also lets you enable automatic installation for the announced channel. You can also enable it beside **Install update** after a manual download. When Android needs confirmation after a background download, tap the update notification to open the system installer. After a successful automatic update, a separate notification shows the installed version if update notifications are enabled.
+
 ## F-Droid
 
 MegaProxy queries the official per-app API and compares its **suggested**, published version code

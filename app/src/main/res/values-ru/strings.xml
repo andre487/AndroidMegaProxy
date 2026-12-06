@@ -651,4 +651,5 @@
     <string name="update_file_error">Файл не прошёл проверку. Скачайте его ещё раз.</string>
     <string name="update_incompatible">APK не соответствует ожидаемому приложению, версии или варианту сборки. Установка остановлена.</string>
     <string name="update_unknown_source">Источник неизвестен</string>
+    <string name="update_installed_notice">MegaProxy обновлён до версии %1$s</string>
 </resources>

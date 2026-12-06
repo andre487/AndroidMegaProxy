@@ -103,6 +103,41 @@ class UpdateNotificationsTest {
         assertNull(shadowOf(notifications).getNotification(UPDATE_NOTIFICATION_ID))
     }
 
+    @Config(sdk = [26, 35])
+    @Test fun confirmationIsReplacedByInstalledNoticeOnlyAfterSuccess() {
+        val update = AppUpdate(UpdateSource.GITHUB, "99.0.0")
+        AppUpdates(app).select(update.source)
+        val prefs = UpdatePreferences(app)
+        prefs.setAutoInstall(update.source, true)
+        prefs.detected(update.source, update)
+        val receiver = UpdateInstallReceiver()
+        prefs.recordInstallSession(update.version, 42)
+        val callback = confirmation(update, 42)
+        receiver.onReceive(app, callback)
+        val confirm = notifications.activeNotifications.single().notification
+        assertEquals(app.uiText(R.string.update_confirm_install), confirm.extras.getString(android.app.Notification.EXTRA_TEXT))
+        assertEquals("test.SYSTEM_CONFIRM", shadowOf(confirm.contentIntent).savedIntent.action)
+
+        receiver.onReceive(app, callback.putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_SUCCESS))
+        UpdatePreferences(app).onPackageReplaced(update.version)
+        UpdateNotifications.cancel(app) // A later check clears ordinary update reminders.
+        val installed = notifications.activeNotifications.single().notification
+        assertEquals(app.uiText(R.string.update_installed_notice, update.version),
+            installed.extras.getString(android.app.Notification.EXTRA_TITLE))
+        assertEquals(MainActivity::class.java.name, shadowOf(installed.contentIntent).savedIntent.component?.className)
+        assertNull(installed.deleteIntent)
+    }
+
+    @Test fun unrelatedOrAbandonedInstallationDoesNotAnnounceSuccess() {
+        val prefs = UpdatePreferences(app)
+        prefs.recordInstallSession("2.0", 42)
+        prefs.onPackageReplaced("1.9")
+        prefs.recordInstallSession("2.0", 43)
+        prefs.forgetInstallSession(43)
+        prefs.onPackageReplaced("2.0")
+        assertTrue(notifications.activeNotifications.isEmpty())
+    }
+
     @Config(sdk = [26])
     @Test fun olderAndroidSkipsApkDownloadWhenNotificationsAreBlocked() = kotlinx.coroutines.runBlocking {
         val prefs = UpdatePreferences(app)
