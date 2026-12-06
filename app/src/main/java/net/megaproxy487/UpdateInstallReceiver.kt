@@ -26,7 +26,10 @@ internal val automaticInstallLock = Any()
 internal fun cancelAutomaticInstall(context: Context) {
     val installer = context.packageManager.packageInstaller
     for (session in installer.mySessions.filter { it.appPackageName == context.packageName && it.isSealed }) {
-        try { installer.abandonSession(session.sessionId) } catch (_: SecurityException) { /* Already finalized. */ }
+        try {
+            installer.abandonSession(session.sessionId)
+            UpdatePreferences(context).forgetInstallSession(session.sessionId)
+        } catch (_: SecurityException) { /* Already finalized. */ }
     }
     UpdateNotifications.cancel(context)
 }
@@ -90,12 +93,16 @@ internal suspend fun submitAutomaticUpdate(
                 synchronized(automaticInstallLock) {
                     ensureActive()
                     if (!eligible()) return@withContext false
+                    prefs.recordInstallSession(update.version, id)
                     session.commit(sender)
                     submitted = true
                 }
             }
         } finally {
-            if (!submitted) installer.abandonSession(id)
+            if (!submitted) {
+                prefs.forgetInstallSession(id)
+                installer.abandonSession(id)
+            }
         }
         true
     }
@@ -106,9 +113,14 @@ class UpdateInstallReceiver : BroadcastReceiver() {
         val source = UpdateSource.fromStored(intent.getStringExtra("source")) ?: return
         val version = intent.getStringExtra("version") ?: return
         val prefs = UpdatePreferences(context)
-        if (!prefs.automatic || !prefs.autoInstall(source) || AppUpdates(context).source() != source) return
         val id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        if (status != PackageInstaller.STATUS_SUCCESS && status != PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            prefs.forgetInstallSession(id)
+        }
+        if (!prefs.automatic || !prefs.autoInstall(source) || AppUpdates(context).source() != source) return
         fun abandon() {
+            prefs.forgetInstallSession(id)
             if (id >= 0) try { context.packageManager.packageInstaller.abandonSession(id) } catch (_: SecurityException) { /* Already finalized. */ }
         }
         if (intent.action == DISMISS_CONFIRMATION) {
@@ -117,8 +129,8 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             abandon()
             return
         }
-        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
-            PackageInstaller.STATUS_SUCCESS -> UpdateNotifications.cancel(context)
+        when (status) {
+            PackageInstaller.STATUS_SUCCESS -> Unit // MY_PACKAGE_REPLACED posts the receipt in the new process.
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val update = prefs.pending()?.takeIf { it.version == version && it.source == source } ?: return
                 val confirm = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java) ?: return

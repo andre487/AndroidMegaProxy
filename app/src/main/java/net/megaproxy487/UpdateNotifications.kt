@@ -99,6 +99,26 @@ internal class UpdatePreferences(private val context: Context) {
         return update
     }
 
+    fun recordInstallSession(version: String, id: Int) {
+        // Android can kill the installer callback process while replacing MegaProxy itself.
+        check(prefs.edit().putString("submitted_version", version).putInt("submitted_session", id).commit())
+    }
+
+    fun forgetInstallSession(id: Int) = synchronized(automaticInstallLock) {
+        if (id >= 0 && prefs.getInt("submitted_session", -1) == id) {
+            prefs.edit().remove("submitted_version").remove("submitted_session").apply()
+        }
+    }
+
+    fun onPackageReplaced(version: String) = synchronized(automaticInstallLock) {
+        val submitted = prefs.getString("submitted_version", null) ?: return@synchronized
+        prefs.edit().remove("submitted_version").remove("submitted_session").apply()
+        if (submitted == version) {
+            UpdateNotifications.cancel(context)
+            UpdateNotifications.installed(context, version)
+        }
+    }
+
     fun signatureRejected(update: AppUpdate): Boolean =
         update.sha256 != null && prefs.getString("rejected_digest_${update.source.name}", null) == update.sha256
 
@@ -171,6 +191,23 @@ internal object UpdateNotifications {
     fun enabled(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled() &&
         context.getSystemService(NotificationManager::class.java).getNotificationChannel(UPDATE_NOTIFICATION_CHANNEL)
             ?.importance != NotificationManager.IMPORTANCE_NONE
+
+    fun installed(context: Context, version: String) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(UPDATE_NOTIFICATION_CHANNEL,
+            context.uiText(R.string.updates), NotificationManager.IMPORTANCE_DEFAULT))
+        if (!enabled(context)) return
+        val open = PendingIntent.getActivity(context, UPDATE_NOTIFICATION_ID,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(context, UPDATE_NOTIFICATION_CHANNEL)
+            .setSmallIcon(R.drawable.ic_vpn_notification)
+            .setContentTitle(context.uiText(R.string.update_installed_notice, version))
+            .setContentIntent(open).setAutoCancel(true).build()
+        try {
+            manager.notify("installed", UPDATE_NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) { /* Notification permission can change. */ }
+    }
 
     fun show(context: Context, update: AppUpdate, now: Long = System.currentTimeMillis()) {
         val prefs = UpdatePreferences(context)

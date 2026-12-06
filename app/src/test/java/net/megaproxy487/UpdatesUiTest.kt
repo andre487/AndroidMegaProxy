@@ -55,6 +55,29 @@ class UpdatesUiTest : MainUiTestBase() {
         assertEquals(UpdateSource.GITHUB, AppUpdates(activity).source())
     }
 
+    @Test fun downloadedApkCanEnableStableAutoInstallWhenOpeningTheInstaller() {
+        val apk = java.io.File(activity.cacheDir, "updates/manual.apk").apply {
+            parentFile!!.mkdirs()
+            writeText("fixture")
+        }
+        val prefs = UpdatePreferences(activity)
+        val model = UpdatesViewModel(activity.application, checkUpdate = { AppUpdate(it, "99.0.0") }, downloadUpdate = { apk })
+        model.select(UpdateSource.GITHUB)
+        org.robolectric.Shadows.shadowOf(activity.packageManager).setCanRequestPackageInstalls(true)
+        content { UpdatesScreen(activity, {}, model) }
+        node(R.string.update_check).performScrollTo().performClick()
+        node(R.string.update_download).performScrollTo().performClick()
+        compose.onNode(hasText(text(R.string.update_download)) and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
+        node(R.string.update_auto_install_future_stable).performScrollTo().assertIsOff().performClick()
+        assertFalse(prefs.autoInstall(UpdateSource.GITHUB))
+        node(R.string.update_install).performScrollTo().performClick()
+        compose.runOnIdle {
+            assertTrue(prefs.autoInstall(UpdateSource.GITHUB))
+            assertFalse(prefs.autoInstall(UpdateSource.GITHUB_NIGHTLY))
+            assertEquals("application/vnd.android.package-archive", org.robolectric.Shadows.shadowOf(activity).nextStartedActivity.type)
+        }
+    }
+
     @Test fun githubChannelSurvivesSourceChanges() {
         val model = UpdatesViewModel(activity.application, checkUpdate = { null })
         model.select(UpdateSource.GITHUB)
@@ -262,6 +285,24 @@ class UpdatesUiTest : MainUiTestBase() {
         }
     }
 
+    @Test fun launchDialogCanEnableAutomaticInstallationForTheAnnouncedChannel() {
+        val source = UpdateSource.GITHUB
+        AppUpdates(activity).select(source)
+        val prefs = UpdatePreferences(activity)
+        prefs.detected(source, AppUpdate(source, "99.0.0"))
+        org.robolectric.Shadows.shadowOf(activity.packageManager).setCanRequestPackageInstalls(true)
+        var opened = false
+        content { UpdateAvailableDialog(activity, 0) { opened = true } }
+        node(R.string.update_auto_install_future_stable).assertIsOff().performClick()
+        assertFalse(prefs.autoInstall(source))
+        node(R.string.update_notification_open).performClick()
+        compose.runOnIdle {
+            assertTrue(opened)
+            assertTrue(prefs.autoInstall(source))
+            assertFalse(prefs.autoInstall(UpdateSource.GITHUB_NIGHTLY))
+        }
+    }
+
     @Test fun openingGithubUpdateLeavesAutomaticInstallationPending() {
         AppUpdates(activity).select(UpdateSource.GITHUB)
         val prefs = UpdatePreferences(activity)
@@ -286,6 +327,7 @@ class UpdatesUiTest : MainUiTestBase() {
         val update = AppUpdate(UpdateSource.FDROID, "99.0.0")
         prefs.detected(update.source, update)
         content { UpdateAvailableDialog(activity, 0) { error("F-Droid must not download") } }
+        node(R.string.update_auto_install_future_stable).assertDoesNotExist()
         node(R.string.update_in_fdroid).performClick()
         compose.runOnIdle {
             assertEquals(FDROID_APP_URL, org.robolectric.Shadows.shadowOf(activity).nextStartedActivity.data.toString())

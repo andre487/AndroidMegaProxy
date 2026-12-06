@@ -652,4 +652,5 @@
     <string name="update_file_error">The file failed verification. Download it again.</string>
     <string name="update_incompatible">This APK does not match the expected app, version or variant. Installation was stopped.</string>
     <string name="update_unknown_source">Unknown source</string>
+    <string name="update_installed_notice">MegaProxy updated to %1$s</string>
 </resources>
