@@ -119,7 +119,8 @@ change the client banner and algorithm preferences, not the applications inside 
 
 ## Routing and app ownership checks
 
-In **Settings → Split tunneling**, choose all apps or select the apps that should use the VPN.
+Tap **VPN apps** on the main screen to choose all apps or select which apps use the VPN.
+You can also open **Settings → Split tunneling**.
 MegaProxy's own switch and its app-list checkbox are the same selection. MegaProxy is included
 by default; excluding it later is preserved and makes its diagnostics, subscriptions and other
 requests follow the ordinary network. LAN bypass sends supported local traffic directly;
@@ -159,6 +160,9 @@ values and empty lists apply. Omitted proxy or independent jump usernames, passw
 private keys clear their stored values, including unreadable encrypted copies. Clearing a key
 also clears its saved passphrase. Include required credentials in every snapshot. The credentials
 used to fetch the subscription stay local during refresh.
+
+In the 1.6.0 stable release, an omitted password or private key can be retained for the same
+server and account. To clear it across both versions, supply an explicit empty string.
 
 URL query tokens
 remain in JSON even when passwords are omitted. Exported credentials/keys are readable: protect

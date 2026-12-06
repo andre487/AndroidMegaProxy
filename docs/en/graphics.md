@@ -52,8 +52,9 @@ It also rejects untracked-by-manifest artwork outside screenshots and the GitHub
 ## Store screenshots
 
 EN/RU screenshots live in `fastlane/metadata/android/<locale>/images/phoneScreenshots`.
-The current set uses Android API 35, 1080×2400, light theme and demo profiles. Main-screen traffic
-and the active source-validation status come from a local HTTPS fixture and the real VPN;
-Diagnostics uses the example IP `203.0.113.42` and demonstration identity data. Speed transfers
-and public IP-reputation checks are not run for these captures. Keep credentials and personal
-addresses out of future captures; review both languages and keep the source-protection card fully visible.
+The current set uses Android API 35, 1080×2400, light theme and demo profiles. The main screen
+and active source-validation status were captured with the VPN connected to a local SOCKS5 fixture.
+Visibility shows the IP reputation result for that session. Diagnostics uses the example address
+`203.0.113.42` and demonstration identity data. No speed test was run for these captures.
+Keep credentials and personal addresses out of screenshots. Review both languages and keep the
+source-protection card fully visible.
